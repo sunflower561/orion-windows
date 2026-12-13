@@ -262,17 +262,15 @@ not function. Even on WebKit, the support is partial:
 ### Install development tools
 
 Run `install_dev_tools.bat`. This installs Visual Studio 2026 Community with the
-correct workloads (from `.vsconfig`) and other native requirements (for
-example, gcloud for the binary build cache, so you do not have to build WebKit
-locally).
+correct workloads (from `.vsconfig`) and other native requirements.
 
-After installation, check Google Cloud Storage bucket access:
+vcpkg uses a local file-based binary cache by default
+(`external/vcpkg/binary_cache`). Set `VCPKG_DEFAULT_BINARY_CACHE` to use a
+different local cache directory. The former Kagi-only GCS binary cache is no
+longer configured by `vcpkg.cmd`.
 
-```
-gcloud auth login
-# test that bucket access works
-./scripts/gsutil.cmd ls gs://kagi-orion-windows-artifacts/
-```
+The WebKit source-fetch path is still being migrated away from Kagi's private
+GCS archive; a clean public-only build is not available yet.
 
 ### Initialize submodules
 
