@@ -257,6 +257,10 @@ not function. Even on WebKit, the support is partial:
 - Public WebKit's page-world script-message handler API is supported, but
   named isolated-world handlers and match-pattern script injection remain
   unavailable; the latter is refused rather than injected into every page.
+- The public C API exposes only remove-all for script-message handlers, not
+  per-name removal or a context-destruction callback. Remove-all would also
+  remove Orion's input-focus handler, so safe per-handler context teardown
+  still needs a dedicated WebKit C API addition.
 - The Windows WebKit integration currently calls a fork-specific C API
   (`WKURLSchemeHandlerRef.h`, `WKURLSchemeTask`, and
   `WKPageConfigurationSetURLSchemeHandlerForURLScheme`). These declarations
