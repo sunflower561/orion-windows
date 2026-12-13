@@ -21,7 +21,7 @@ def main() -> int:
 
     print(
         "Public WebKit source acquisition is not configured.\n"
-        f"Expected verified source archive: {archive}\n"
+        f"Expected pre-provisioned source archive: {archive}\n"
         f"Pinned WebKit revision: {ref}\n"
         "The previous Kagi GCS archive is private and will not be accessed. "
         "A public WebKit revision, public archive URL, checksum, and "
