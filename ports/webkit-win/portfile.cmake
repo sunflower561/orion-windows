@@ -1,6 +1,6 @@
 # --- Source acquisition ---
 # Public-source WebKit fetching is not implemented yet. The build wrapper
-# checks for a pre-provisioned, verified archive and fails clearly when it is
+# checks for a pre-provisioned archive and fails clearly when it is
 # absent. It must never depend on Kagi's private GCS bucket or credentials.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
