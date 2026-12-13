@@ -218,12 +218,12 @@ void extensionSchemeStart(WKPageConfigurationRef, WKURLSchemeTaskRef task, const
         request.body.total_content_length = request.body.content.size();
     }
 #else
-    // Stock C API: neither the requesting page nor the request headers or body
-    // are exposed. Reporting the request's own host as the web view host makes
-    // the core's same-origin check pass for every requester (the pre-port
-    // Windows behaviour: any page could fetch an installed extension's
-    // resources), and extension-proxy sees header-less GET requests only.
-    request.security_origin.web_view_host = host;
+    // Fail closed: the stock public C API cannot expose the initiating page
+    // origin, request headers, or body. Treating the extension URL host as
+    // the page origin would bypass the core's same-origin check.
+    orion::log_error("ExtensionScheme> public WebKit lacks request-origin details; refusing extension request");
+    sendErrorPage(task, 403, "This WebKit build cannot securely identify the requesting page.");
+    return;
 #endif
 
     // `task` is a borrowed callback parameter; the core may complete the
