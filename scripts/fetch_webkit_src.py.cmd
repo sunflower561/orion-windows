@@ -20,7 +20,15 @@ def main() -> int:
     archive = DOWNLOADS / name
     checksum_file = Path(f"{archive}.sha256")
     if archive.is_file() and checksum_file.is_file():
-        expected = checksum_file.read_text(encoding="ascii").split()[0].lower()
+        try:
+            fields = checksum_file.read_text(encoding="ascii").split()
+        except (OSError, UnicodeError) as error:
+            print(f"Cannot read SHA-256 sidecar {checksum_file}: {error}", file=sys.stderr)
+            return 1
+        if not fields:
+            print(f"Empty SHA-256 sidecar: {checksum_file}", file=sys.stderr)
+            return 1
+        expected = fields[0].lower()
         if not re.fullmatch(r"[0-9a-f]{64}", expected):
             print(f"Invalid SHA-256 sidecar: {checksum_file}", file=sys.stderr)
             return 1
