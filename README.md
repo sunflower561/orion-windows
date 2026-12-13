@@ -266,11 +266,14 @@ correct workloads (from `.vsconfig`) and other native requirements.
 
 vcpkg uses a local file-based binary cache by default
 (`external/vcpkg/binary_cache`). Set `VCPKG_DEFAULT_BINARY_CACHE` to use a
-different local cache directory. The former Kagi-only GCS binary cache is no
-longer configured by `vcpkg.cmd`.
+different local cache directory. The former Kagi-only GCS binary cache is
+disabled in both `vcpkg.cmd` and the MSBuild environment.
 
-The WebKit source-fetch path is still being migrated away from Kagi's private
-GCS archive; a clean public-only build is not available yet.
+**A clean public-only WebKit build is not available yet.** The pinned WebKit
+revision and source archive are still tied to Kagi's private build pipeline.
+The WebKit port will fail if its exact source archive is not already present
+in `external/vcpkg/downloads`. Do not treat the CEF-only build path or the
+local vcpkg cache as proof that WebKit can be built from public sources.
 
 ### Initialize submodules
 
@@ -293,21 +296,18 @@ ci\unittest.cmd         # dotnet test UnitTest (Release, x64)
 
 ### WebKit
 
-WebKit is built via vcpkg. Source is fetched automatically during the build
-from a tarball that the `kagisearch/webkit` CI publishes to GCS for every
-orion-windows commit. Binaries are cached in GCS too, so most developers never
-build WebKit locally.
+WebKit is currently built through the `webkit-win` vcpkg overlay port,
+but its source acquisition is not yet public/reproducible. The port expects
+`webkit-src-<WEBKIT_REF>.tar.zst` in `external/vcpkg/downloads`; the checked-in
+fetch script still downloads that archive from Kagi's private GCS bucket and
+validates a SHA-256 sidecar. A clean checkout without access to that bucket
+cannot provision WebKit.
 
-To build and upload new WebKit binaries to the cache (for example, after
-updating the `REF` in `ports/webkit-win/portfile.cmake`), either build normally
-in Visual Studio, or run:
-
-```
-./vcpkg.cmd install
-```
-
-Both approaches set `VCPKG_BINARY_SOURCES` to read and write the GCS bucket
-automatically.
+The vcpkg binary cache is local and file-based by default. There is no
+automatic upload to Kagi's former GCS binary cache. Replacing the private
+source-fetch pipeline requires a verified public WebKit revision, a public
+source archive/checksum path, and a compatibility port build; changing only
+`WEBKIT_REF` is insufficient.
 
 ### CEF
 
