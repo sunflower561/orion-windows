@@ -347,10 +347,27 @@ def cmd_setup():
     """Download/unpack CEF and build the wrapper library."""
     raw = read_version_file()
     if not raw:
-        print(f"ERROR: {VERSION_FILE} not found or empty.")
-        print(f"Run  cef.py.cmd switch official latest  or  cef.py.cmd switch source <name>")
-        sys.exit(1)
-
+        # Public builds self-initialize from the official Spotify CEF index.
+        # Never fall back to a previously installed or hard-coded older build.
+        print("CEF_VERSION is missing; resolving the latest official stable CEF...")
+        try:
+            data = fetch_cef_index()
+            versions = data[CEF_PLATFORM]["versions"]
+            version = next(
+                (item["cef_version"] for item in versions
+                 if item.get("channel") == "stable"),
+                None,
+            )
+        except Exception as exc:
+            print(f"ERROR: Unable to resolve official stable CEF: {exc}")
+            sys.exit(1)
+        if not version:
+            print("ERROR: Spotify CEF index contains no stable Windows x64 build.")
+            sys.exit(1)
+        write_version_file("official", version)
+        raw = read_version_file()
+        print(f"Resolved official CEF {version}.")
+        
     kind, value = parse_version(raw)
     installed = ""
     if INSTALLED_VERSION_FILE.exists():
