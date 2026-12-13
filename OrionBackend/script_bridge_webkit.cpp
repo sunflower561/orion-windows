@@ -171,17 +171,16 @@ public:
             wkSource.get(), wkInjectionTime, forMainFrameOnly,
             allowList.get(), blockList.get(), wkWorld.get()));
 #else
-        // Stock C API: WKUserScriptCreateWithSource has no match-pattern
-        // parameters, so matches/exclude_matches cannot be enforced — the
-        // script is injected into every page of this web view. Native dispatch
-        // is still gated by web_view_security_origin_get_host, but with several
-        // extensions installed every extension page also runs the *other*
-        // extensions' runtime scripts, and the last one wins for the JS-side
-        // constants (runtime.id, getManifest(), getURL()). Fixed once the
-        // pinned WebKit carries WKUserScriptCreateWithSourceAndMatchPatterns.
+        // Fail closed: stock public WebKit cannot enforce the allow/block
+        // match patterns. Injecting this script into every page would expose
+        // extension runtime state to unrelated origins.
+        (void)exclude_matches;
+        (void)wkSource;
+        (void)wkInjectionTime;
+        (void)forMainFrameOnly;
         warnIfScriptWorldUnsupported("web_view_add_script", script_world);
-        auto userScript = adoptWK(WKUserScriptCreateWithSource(
-            wkSource.get(), wkInjectionTime, forMainFrameOnly));
+        orion::log_error("ScriptBridge> public WebKit lacks match-pattern user scripts; refusing injection");
+        return;
 #endif
         WKUserContentControllerAddUserScript(controller, userScript.get());
     }
@@ -219,9 +218,12 @@ public:
         WKUserContentControllerAddScriptMessageHandlerInWorld(
             controller, wkName.get(), wkWorld.get(), scriptMessageCallback, data);
 #else
+        // Fail closed: registering in the page world would expose the native
+        // extension bridge to page scripts outside the requested isolated world.
+        (void)data;
         warnIfScriptWorldUnsupported("web_view_register_script_message_handler", script_world);
-        WKUserContentControllerAddScriptMessageHandler(
-            controller, wkName.get(), scriptMessageCallback, data);
+        orion::log_error("ScriptBridge> public WebKit lacks isolated-world message handlers; refusing registration");
+        return false;
 #endif
         return true;
     }
