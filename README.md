@@ -254,8 +254,16 @@ not function. Even on WebKit, the support is partial:
   `browser.webRequest`, `browser.contextMenus`, and `browser.browserAction`
   are dispatch stubs that do not settle.
 - `browser.runtime` messaging (ports, `sendMessage`) is not implemented.
-- A WebKit engine gap currently blocks loading custom-scheme URLs on Windows;
-  until it is fixed in the pinned WebKit, extension pages may not load.
+- The Windows WebKit integration currently calls a fork-specific C API
+  (`WKURLSchemeHandlerRef.h`, `WKURLSchemeTask`, and
+  `WKPageConfigurationSetURLSchemeHandlerForURLScheme`). These declarations
+  are absent from the checked public WebKit revision
+  (`0e14ea48a5a03cebd5ef154e20ead49541c2b1e2`), including its
+  `WKPageConfigurationRef.h`. The public C API exposes scheme security flags,
+  but not the request/response handler used by Orion. A public-source port
+  therefore needs a maintained WebKit C API implementation and IPC/runtime
+  tests before extension pages can be considered functional. Replacing the
+  private archive URL alone does not solve this engine gap.
 
 ## Development setup
 
