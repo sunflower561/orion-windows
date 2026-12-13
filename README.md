@@ -254,6 +254,9 @@ not function. Even on WebKit, the support is partial:
   `browser.webRequest`, `browser.contextMenus`, and `browser.browserAction`
   are dispatch stubs that do not settle.
 - `browser.runtime` messaging (ports, `sendMessage`) is not implemented.
+- Public WebKit's page-world script-message handler API is supported, but
+  named isolated-world handlers and match-pattern script injection remain
+  unavailable; the latter is refused rather than injected into every page.
 - The Windows WebKit integration currently calls a fork-specific C API
   (`WKURLSchemeHandlerRef.h`, `WKURLSchemeTask`, and
   `WKPageConfigurationSetURLSchemeHandlerForURLScheme`). These declarations
