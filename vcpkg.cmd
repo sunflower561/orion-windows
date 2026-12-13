@@ -10,11 +10,7 @@ if not defined VCPKG_DEFAULT_BINARY_CACHE set "VCPKG_DEFAULT_BINARY_CACHE=%~dp0e
 if not exist "%VCPKG_DEFAULT_BINARY_CACHE%" mkdir "%VCPKG_DEFAULT_BINARY_CACHE%"
 
 rem Never contact the former Kagi-only GCS binary cache.
-if defined VCPKG_BINARY_SOURCES (
-    echo Using explicitly configured VCPKG_BINARY_SOURCES.
-) else (
-    set "VCPKG_BINARY_SOURCES=clear;files,%VCPKG_DEFAULT_BINARY_CACHE%,readwrite"
-)
+if not defined VCPKG_BINARY_SOURCES set "VCPKG_BINARY_SOURCES=clear;files,%VCPKG_DEFAULT_BINARY_CACHE%,readwrite"
 
 set VCPKG_FORCE_DOWNLOADED_BINARIES=1
 
