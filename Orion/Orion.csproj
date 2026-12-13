@@ -206,7 +206,7 @@
        closure — including duplicates of root DLLs that WebKit imports
        itself, so the directory is self-sufficient for the helper
        processes), WebKit's helper exes, and WebKit.resources.
-       WebCore.dll resolves WebKit.resources/ relative to its own directory. -->
+       Keep WebKit.resources beside the engine binaries in this directory. -->
   <ItemGroup>
     <None Include="$(VcpkgBinDir)\*.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
