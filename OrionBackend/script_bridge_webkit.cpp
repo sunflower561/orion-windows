@@ -222,12 +222,25 @@ public:
         WKUserContentControllerAddScriptMessageHandlerInWorld(
             controller, wkName.get(), wkWorld.get(), scriptMessageCallback, data);
 #else
-        // Fail closed: registering in the page world would expose the native
-        // extension bridge to page scripts outside the requested isolated world.
-        (void)message_handler;
-        warnIfScriptWorldUnsupported("web_view_register_script_message_handler", script_world);
-        orion::log_error("ScriptBridge> public WebKit lacks isolated-world message handlers; refusing registration");
-        return failRegistration();
+        if (!script_world.empty()) {
+            // Fail closed: the public C API has no isolated-world registration.
+            // Never expose a handler requested for a named extension world to
+            // ordinary page scripts.
+            warnIfScriptWorldUnsupported("web_view_register_script_message_handler", script_world);
+            orion::log_error("ScriptBridge> public WebKit lacks isolated-world message handlers; refusing registration");
+            return failRegistration();
+        }
+
+        // Empty world explicitly means the page world in ScriptBridge's
+        // contract. The stock public C API supports this case without
+        // weakening an isolated-world request.
+        auto* data = new MessageHandlerData {
+            .handler = message_handler,
+            .context = context,
+            .destroy_context = destroy_context
+        };
+        WKUserContentControllerAddScriptMessageHandler(
+            controller, wkName.get(), scriptMessageCallback, data);
 #endif
         return true;
     }
