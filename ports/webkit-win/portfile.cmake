@@ -6,11 +6,24 @@ file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
 
 set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.zst")
-if(NOT EXISTS "${WEBKIT_ARCHIVE}")
+set(WEBKIT_ARCHIVE_SHA256_FILE "${WEBKIT_ARCHIVE}.sha256")
+if(NOT EXISTS "${WEBKIT_ARCHIVE}" OR NOT EXISTS "${WEBKIT_ARCHIVE_SHA256_FILE}")
     message(FATAL_ERROR
-        "No verified public WebKit source archive for ${WEBKIT_REF}.\n"
+        "No public WebKit source archive and SHA-256 sidecar for ${WEBKIT_REF}.\\n"
         "Public source acquisition and Orion compatibility patches are not "
         "implemented yet; private Kagi GCS archives are not supported.")
+endif()
+
+file(STRINGS "${WEBKIT_ARCHIVE_SHA256_FILE}" WEBKIT_ARCHIVE_SHA256 LIMIT_COUNT 1)
+string(REGEX MATCH "^[0-9A-Fa-f]+" WEBKIT_ARCHIVE_SHA256 "${WEBKIT_ARCHIVE_SHA256}")
+string(LENGTH "${WEBKIT_ARCHIVE_SHA256}" WEBKIT_ARCHIVE_SHA256_LENGTH)
+if(NOT WEBKIT_ARCHIVE_SHA256_LENGTH EQUAL 64)
+    message(FATAL_ERROR "Invalid SHA-256 sidecar: ${WEBKIT_ARCHIVE_SHA256_FILE}")
+endif()
+file(SHA256 "${WEBKIT_ARCHIVE}" WEBKIT_ACTUAL_SHA256)
+string(TOLOWER "${WEBKIT_ARCHIVE_SHA256}" WEBKIT_ARCHIVE_SHA256)
+if(NOT WEBKIT_ACTUAL_SHA256 STREQUAL WEBKIT_ARCHIVE_SHA256)
+    message(FATAL_ERROR "WebKit source archive SHA-256 mismatch for ${WEBKIT_ARCHIVE}")
 endif()
 
 vcpkg_extract_source_archive(SOURCE_PATH
