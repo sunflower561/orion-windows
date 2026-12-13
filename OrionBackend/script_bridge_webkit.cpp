@@ -38,7 +38,7 @@ void warnIfScriptWorldUnsupported(const char* function, const std::string& scrip
     if (script_world.empty())
         return;
     orion::log_warning(
-        "ScriptBridge> %s: named script world '%s' is not supported by this WebKit C API — using the page world",
+        "ScriptBridge> %s: named script world '%s' is not supported by this WebKit C API — operation will be refused",
         function, script_world.c_str());
 }
 
@@ -170,6 +170,7 @@ public:
         auto userScript = adoptWK(WKUserScriptCreateWithSourceAndMatchPatterns(
             wkSource.get(), wkInjectionTime, forMainFrameOnly,
             allowList.get(), blockList.get(), wkWorld.get()));
+        WKUserContentControllerAddUserScript(controller, userScript.get());
 #else
         // Fail closed: stock public WebKit cannot enforce the allow/block
         // match patterns. Injecting this script into every page would expose
@@ -182,7 +183,6 @@ public:
         orion::log_error("ScriptBridge> public WebKit lacks match-pattern user scripts; refusing injection");
         return;
 #endif
-        WKUserContentControllerAddUserScript(controller, userScript.get());
     }
 
     bool web_view_register_script_message_handler(
@@ -203,24 +203,23 @@ public:
             return false;
         }
 
-        // Leak-free: WebKit C API does not expose a remove-by-name callback,
-        // so the data lives until RemoveAllUserMessageHandlers is called.
-        // The core module only registers handlers once per webview lifetime.
+        auto wkName = adoptWK(WKStringCreateWithUTF8CString(message_handler_name.c_str()));
+#if defined(WK_HAVE_SCRIPT_MESSAGE_HANDLER_IN_WORLD)
+        // The core registers handlers once per webview lifetime.
         auto* data = new MessageHandlerData {
             .handler = message_handler,
             .context = context,
             .destroy_context = destroy_context
         };
-
-        auto wkName = adoptWK(WKStringCreateWithUTF8CString(message_handler_name.c_str()));
-#if defined(WK_HAVE_SCRIPT_MESSAGE_HANDLER_IN_WORLD)
         auto wkWorld = toWKWorldName(script_world);
         WKUserContentControllerAddScriptMessageHandlerInWorld(
             controller, wkName.get(), wkWorld.get(), scriptMessageCallback, data);
 #else
         // Fail closed: registering in the page world would expose the native
         // extension bridge to page scripts outside the requested isolated world.
-        (void)data;
+        (void)message_handler;
+        (void)context;
+        (void)destroy_context;
         warnIfScriptWorldUnsupported("web_view_register_script_message_handler", script_world);
         orion::log_error("ScriptBridge> public WebKit lacks isolated-world message handlers; refusing registration");
         return false;
