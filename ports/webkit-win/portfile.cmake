@@ -1,18 +1,16 @@
 # --- Source acquisition ---
-# The source is a pruned tarball published to GCS by the webkit repo's CI for
-# every orion-windows commit: no test suites, no website content.
-#
-# scripts/fetch_webkit_src.py.cmd puts it in DOWNLOADS before vcpkg runs,
-# because vcpkg builds its own PATH for portfiles and gcloud is not on it.
+# Public-source WebKit fetching is not implemented yet. The build wrapper
+# checks for a pre-provisioned, verified archive and fails clearly when it is
+# absent. It must never depend on Kagi's private GCS bucket or credentials.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
 
 set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.zst")
 if(NOT EXISTS "${WEBKIT_ARCHIVE}")
     message(FATAL_ERROR
-        "No WebKit source tarball for ${WEBKIT_REF}.\n"
-        "Run scripts/fetch_webkit_src.py.cmd, or push the ref to an "
-        "*orion-windows* branch so its CI publishes one.")
+        "No verified public WebKit source archive for ${WEBKIT_REF}.\n"
+        "Public source acquisition and Orion compatibility patches are not "
+        "implemented yet; private Kagi GCS archives are not supported.")
 endif()
 
 vcpkg_extract_source_archive(SOURCE_PATH
