@@ -306,10 +306,11 @@ ci\unittest.cmd         # dotnet test UnitTest (Release, x64)
 
 WebKit is currently built through the `webkit-win` vcpkg overlay port,
 but its source acquisition is not yet public/reproducible. The port expects
-`webkit-src-<WEBKIT_REF>.tar.zst` in `external/vcpkg/downloads`; the checked-in
-fetch script still downloads that archive from Kagi's private GCS bucket and
-validates a SHA-256 sidecar. A clean checkout without access to that bucket
-cannot provision WebKit.
+`webkit-src-<WEBKIT_REF>.tar.zst` in `external/vcpkg/downloads`. The checked-in
+fetch script now refuses to contact Kagi's private GCS bucket; it only accepts
+an archive already present in the downloads directory. A clean checkout cannot
+provision WebKit until a public source revision, public archive URL, checksum
+verification, and Orion compatibility patches are implemented.
 
 The vcpkg binary cache is local and file-based by default. There is no
 automatic upload to Kagi's former GCS binary cache. Replacing the private
