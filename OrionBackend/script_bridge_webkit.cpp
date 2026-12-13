@@ -90,16 +90,24 @@ struct MessageHandlerData {
 void scriptMessageCallback(WKScriptMessageRef message, WKCompletionListenerRef listener, const void* ctx)
 {
     auto* data = static_cast<const MessageHandlerData*>(ctx);
-    WKTypeRef body = WKScriptMessageGetBody(message);
-    if (!body || WKGetTypeID(body) != WKStringGetTypeID()) {
-        orion::log_warning("ScriptBridge> script message body missing or not a string — passing empty payload");
-        data->handler("", data->context);
-    } else {
-        std::wstring wstr = createString(static_cast<WKStringRef>(body));
-        data->handler(narrow(wstr), data->context);
+    try {
+        WKTypeRef body = WKScriptMessageGetBody(message);
+        if (!body || WKGetTypeID(body) != WKStringGetTypeID()) {
+            orion::log_warning("ScriptBridge> script message body missing or not a string — passing empty payload");
+            data->handler("", data->context);
+        } else {
+            std::wstring wstr = createString(static_cast<WKStringRef>(body));
+            data->handler(narrow(wstr), data->context);
+        }
+    } catch (...) {
+        // Never let an embedder callback exception cross WebKit's C callback
+        // boundary. The completion listener still has to release the waiting
+        // web-process IPC reply, including on this failure path.
+        orion::log_error("ScriptBridge> script message handler threw an exception");
     }
+
     // The listener wraps an IPC reply the web process is waiting for; it MUST
-    // be completed. Dropping it destroys the reply handler uninvoked.
+    // be completed on every path.
     WKCompletionListenerComplete(listener, nullptr);
 }
 
