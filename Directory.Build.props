@@ -30,12 +30,12 @@
     <OrionTestExtensions Condition="'$(OrionTestExtensions)' == ''">true</OrionTestExtensions>
   </PropertyGroup>
 
-  <!-- vcpkg binary caching and gsutil PATH setup.
+  <!-- Public builds must not depend on Kagi's private GCS binary cache.
        MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
        so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
-       Requires: gcloud auth login (for GCS credentials) -->
+       Dependencies are built from declared public registries and source archives. -->
   <PropertyGroup>
-    <_VcpkgBinarySources>clear;x-gcs,gs://kagi-orion-windows-artifacts/,readwrite</_VcpkgBinarySources>
+    <_VcpkgBinarySources>clear</_VcpkgBinarySources>
     <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <UsingTask TaskName="_SetEnvVar" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -89,14 +89,10 @@
          NAMES_PER_DIR: it tries all candidate compiler names per directory before
          moving to the next, so clang.exe in the LLVM dir would be found before
          cl.exe if LLVM were first.
-         Prepend scripts/ for gsutil.cmd (GCS binary cache transport). -->
-    <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(MSBuildThisFileDirectory)scripts;$(PATH)" />
+         Private GCS binary caching is intentionally disabled. -->
+    <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(PATH)" />
     <_SetEnvVar Name="VCPKG_BINARY_SOURCES" Value="$(_VcpkgBinarySources)" />
     <_SetEnvVar Name="VCPKG_FORCE_DOWNLOADED_BINARIES" Value="1" />
-    <Exec Command="gcloud auth print-access-token" ConsoleToMSBuild="true"
-          StandardOutputImportance="low" ContinueOnError="true">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_GcloudToken" />
-    </Exec>
-    <_SetEnvVar Name="GSUTIL_CMD_CURL_AUTHTOKEN" Value="$(_GcloudToken)" />
+
   </Target>
 </Project>
