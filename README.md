@@ -312,7 +312,11 @@ automatically.
 ### CEF
 
 CEF is provisioned automatically by the `OrionCefSetup` project, which runs
-`cef.py.cmd setup`. The version and source are pinned in `vendor/CEF_VERSION`.
+`cef.py.cmd setup`. If `vendor/CEF_VERSION` is absent, setup resolves the
+latest official stable Windows x64 build from the public Spotify CEF index and
+writes the selected version to that file. To pin a specific official build,
+run `cef.py.cmd switch official VERSION`. Private Kagi GCS source builds are
+not required for the official CEF path.
 
 ## Documentation
 
