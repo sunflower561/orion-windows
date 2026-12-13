@@ -9,7 +9,7 @@ set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.zst")
 set(WEBKIT_ARCHIVE_SHA256_FILE "${WEBKIT_ARCHIVE}.sha256")
 if(NOT EXISTS "${WEBKIT_ARCHIVE}" OR NOT EXISTS "${WEBKIT_ARCHIVE_SHA256_FILE}")
     message(FATAL_ERROR
-        "No public WebKit source archive and SHA-256 sidecar for ${WEBKIT_REF}.\\n"
+        "No public WebKit source archive and SHA-256 sidecar for ${WEBKIT_REF}.\n"
         "Public source acquisition and Orion compatibility patches are not "
         "implemented yet; private Kagi GCS archives are not supported.")
 endif()
