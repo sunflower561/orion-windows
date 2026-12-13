@@ -193,14 +193,21 @@ public:
         void(*destroy_context)(void*),
         const std::string& script_world) override
     {
+        const auto failRegistration = [&]() -> bool {
+            if (destroy_context)
+                destroy_context(context);
+            return false;
+        };
+
         WKPageRef page = pageForWebView(hwnd);
-        if (!page) return false;
+        if (!page)
+            return failRegistration();
 
         WKUserContentControllerRef controller = contentControllerForPage(page);
         if (!controller) {
             orion::log_warning("ScriptBridge> register_script_message_handler('%s'): page has no user content controller",
                 message_handler_name.c_str());
-            return false;
+            return failRegistration();
         }
 
         auto wkName = adoptWK(WKStringCreateWithUTF8CString(message_handler_name.c_str()));
@@ -218,11 +225,9 @@ public:
         // Fail closed: registering in the page world would expose the native
         // extension bridge to page scripts outside the requested isolated world.
         (void)message_handler;
-        (void)context;
-        (void)destroy_context;
         warnIfScriptWorldUnsupported("web_view_register_script_message_handler", script_world);
         orion::log_error("ScriptBridge> public WebKit lacks isolated-world message handlers; refusing registration");
-        return false;
+        return failRegistration();
 #endif
         return true;
     }
