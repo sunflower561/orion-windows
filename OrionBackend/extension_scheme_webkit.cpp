@@ -115,11 +115,29 @@ void sendResponse(WKURLSchemeTaskRef task, int status, const std::string& reason
     WKURLSchemeTaskDidFinish(task);
 }
 
+std::string escapeHtmlText(const std::string& text)
+{
+    std::string escaped;
+    escaped.reserve(text.size());
+    for (char ch : text) {
+        switch (ch) {
+        case '&': escaped += "&amp;"; break;
+        case '<': escaped += "&lt;"; break;
+        case '>': escaped += "&gt;"; break;
+        case '"': escaped += "&quot;"; break;
+        case '\'': escaped += "&#39;"; break;
+        default: escaped += ch; break;
+        }
+    }
+    return escaped;
+}
+
 void sendErrorPage(WKURLSchemeTaskRef task, int status, const std::string& reason)
 {
+    const std::string message = reason.empty() ? "Extension request failed." : reason;
     const std::string body =
         "<!DOCTYPE html><html><body><h1>" + std::to_string(status) + "</h1><p>"
-        + (reason.empty() ? std::string("Extension request failed.") : reason)
+        + escapeHtmlText(message)
         + "</p></body></html>";
     sendResponse(task, status, reason, "text/html", {}, body);
 }
