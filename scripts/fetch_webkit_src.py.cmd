@@ -2,22 +2,35 @@
 '''
 @echo off & cd %~dp0.. & bin\\uv.exe run python "%~dpf0" %* & exit /b ::'''
 
-"""Fetch the exact public WebKit Git commit used by the Windows port.
+"""Resolve and fetch the official WebKit main-branch snapshot at the daily cutoff.
 
-Git verifies every fetched object against the pinned commit hash. No Kagi
-repository, private archive, GCS bucket, or credentials are consulted.
+The cutoff is 00:00 Beijing time on the previous calendar day. The GitHub
+commits API is queried against WebKit's main branch with that UTC cutoff;
+only code already present in main at that point is selected. Open/unmerged
+PR branches are never fetched. The returned full commit SHA is then fetched
+and verified before applying Orion's Windows-only compatibility patches.
 """
 
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPOSITORY = "https://github.com/WebKit/WebKit.git"
+API_COMMITS = "https://api.github.com/repos/WebKit/WebKit/commits"
 DOWNLOADS = Path("external/vcpkg/downloads")
 REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
 PORT_MANIFEST = Path("ports/webkit-win/vcpkg.json")
+SNAPSHOT_FILE = Path("vendor/webkit-snapshot.json")
+BEIJING = timezone(timedelta(hours=8), "Asia/Shanghai")
 
 
 def run_git(*args: str, cwd: Path | None = None) -> str:
@@ -38,6 +51,61 @@ def run_git(*args: str, cwd: Path | None = None) -> str:
     return result.stdout.strip()
 
 
+def daily_cutoff() -> datetime:
+    now_beijing = datetime.now(BEIJING)
+    cutoff_beijing = now_beijing.replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ) - timedelta(days=1)
+    return cutoff_beijing.astimezone(timezone.utc)
+
+
+def resolve_main_snapshot(cutoff: datetime) -> tuple[str, str]:
+    query = urllib.parse.urlencode({
+        "sha": "main",
+        "until": cutoff.isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "per_page": "1",
+    })
+    url = f"{API_COMMITS}?{query}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Orion-Windows-WebKit-Snapshot",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    last_error = None
+    for attempt in range(1, 4):
+        try:
+            request = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(request, timeout=45) as response:
+                commits = json.loads(response.read().decode("utf-8"))
+            if not commits:
+                raise RuntimeError(
+                    f"GitHub returned no WebKit main commit at/before {cutoff.isoformat()}."
+                )
+            item = commits[0]
+            sha = str(item.get("sha", "")).lower()
+            committer_date = item.get("commit", {}).get("committer", {}).get("date", "")
+            if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise RuntimeError(f"GitHub returned an invalid WebKit commit SHA: {sha!r}")
+            if not committer_date:
+                raise RuntimeError("GitHub commit response has no committer timestamp.")
+            actual_date = datetime.fromisoformat(committer_date.replace("Z", "+00:00"))
+            if actual_date > cutoff:
+                raise RuntimeError(
+                    f"GitHub selected a commit newer than the cutoff: {committer_date} > {cutoff.isoformat()}."
+                )
+            return sha, committer_date
+        except Exception as error:
+            last_error = error
+            if attempt < 3:
+                print(f"WebKit snapshot lookup attempt {attempt} failed: {error}")
+                time.sleep(5 * attempt)
+    raise RuntimeError(f"Unable to resolve official WebKit main snapshot: {last_error}")
+
+
 def apply_windows_source_compatibility_patch(source: Path) -> None:
     """Apply narrowly scoped Windows fixes to the verified public WebKit source."""
     target = source / "Source/WebKit/UIProcess/API/APIContentRuleListStore.cpp"
@@ -49,11 +117,6 @@ def apply_windows_source_compatibility_patch(source: Path) -> None:
 
     source_text = target.read_text(encoding="utf-8")
     changed = False
-
-    # The generic ContentRuleListStore constructor references defaultStorePath(),
-    # but upstream only supplies that implementation for Cocoa and GLib ports.
-    # Windows has neither backend. Match the GTK/WPE dummy implementation so
-    # the Windows WebKit2.dll link has a definition; Orion uses explicit paths.
     default_store_anchor = """ContentRuleListStore::ContentRuleListStore()
     : ContentRuleListStore(defaultStorePath())
 {
@@ -73,11 +136,13 @@ WTF::String ContentRuleListStore::defaultStorePath()
                 "APIContentRuleListStore.cpp no longer matches the expected "
                 "Windows defaultStorePath insertion point; refusing to patch."
             )
-        source_text = source_text.replace(default_store_anchor, default_store_impl + default_store_anchor, 1)
+        source_text = source_text.replace(
+            default_store_anchor, default_store_impl + default_store_anchor, 1
+        )
         changed = True
-        print("Added the missing Windows ContentRuleListStore::defaultStorePath implementation")
+        print("Added the Windows ContentRuleListStore::defaultStorePath implementation")
     else:
-        print("Verified Windows ContentRuleListStore::defaultStorePath implementation is already applied")
+        print("Verified Windows ContentRuleListStore::defaultStorePath patch")
 
     if patched not in source_text:
         if source_text.count(original) != 1:
@@ -89,41 +154,80 @@ WTF::String ContentRuleListStore::defaultStorePath()
         changed = True
         print("Applied explicit byte-span conversion for WebKit NetworkCache::Data")
     else:
-        print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
+        print("Verified WebKit NetworkCache byte-span patch")
 
     if changed:
         target.write_text(source_text, encoding="utf-8", newline="\n")
 
 
+def write_snapshot_metadata(ref: str, cutoff_utc: datetime, committer_date: str, source_kind: str) -> None:
+    SNAPSHOT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "repository": "https://github.com/WebKit/WebKit",
+        "branch": "main",
+        "policy": "previous-day-00:00-Asia/Shanghai",
+        "cutoff_beijing": cutoff_utc.astimezone(BEIJING).isoformat(),
+        "cutoff_utc": cutoff_utc.isoformat(),
+        "commit": ref,
+        "commit_committer_date": committer_date or None,
+        "selection": source_kind,
+        "note": (
+            "This is an upstream main-branch source snapshot, not a WebKit "
+            "Windows stable release. Only code reachable from main is selected."
+        ),
+    }
+    SNAPSHOT_FILE.write_text(
+        json.dumps(metadata, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 def main() -> int:
-    ref = REF_FILE.read_text(encoding="ascii").strip()
-    if len(ref) != 40 or any(ch not in "0123456789abcdef" for ch in ref):
-        print(f"Invalid pinned WebKit Git commit: {ref!r}", file=sys.stderr)
-        return 1
-
-    # vcpkg includes the overlay port manifest version in the package ABI.
-    # Keep it equal to WEBKIT_REF so a WebKit source revision can never reuse
-    # a binary built from a different upstream commit.
-    try:
-        port_manifest = json.loads(PORT_MANIFEST.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        print(f"Unable to read WebKit port manifest: {error}", file=sys.stderr)
-        return 1
-    # vcpkg includes the overlay port version in its package ABI. Keep
-    # this generated version synchronized with the upstream Git object ID
-    # automatically; developers only update WEBKIT_REF, never a second pin.
-    if port_manifest.get("version-string") != ref:
-        port_manifest["version-string"] = ref
-        PORT_MANIFEST.write_text(
-            json.dumps(port_manifest, indent=2) + "\\n",
-            encoding="utf-8",
-            newline="\\n",
-        )
-        print(f"Updated WebKit vcpkg ABI version from upstream commit: {ref}")
+    cutoff = daily_cutoff()
+    override = os.environ.get("ORION_WEBKIT_REF", "").strip().lower()
+    if override:
+        if not re.fullmatch(r"[0-9a-f]{40}", override):
+            print(f"Invalid ORION_WEBKIT_REF override: {override!r}", file=sys.stderr)
+            return 1
+        ref = override
+        committer_date = os.environ.get("ORION_WEBKIT_COMMITTER_DATE", "")
+        source_kind = "shared-from-build-webkit-job"
+        cutoff_text = os.environ.get("ORION_WEBKIT_CUTOFF_UTC", "")
+        if cutoff_text:
+            cutoff = datetime.fromisoformat(cutoff_text.replace("Z", "+00:00"))
+        print(f"Using the exact WebKit snapshot selected by build-webkit: {ref}")
     else:
-        print(f"WebKit vcpkg ABI version already matches upstream commit: {ref}")
+        try:
+            ref, committer_date = resolve_main_snapshot(cutoff)
+        except Exception as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        source_kind = "GitHub WebKit main commits API"
+        print(
+            "Resolved WebKit main snapshot: "
+            f"{ref} (committer date {committer_date}; "
+            f"cutoff {cutoff.astimezone(BEIJING).isoformat()} Beijing)"
+        )
 
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    try:
+        DOWNLOADS.mkdir(parents=True, exist_ok=True)
+        REF_FILE.write_text(ref + "\n", encoding="ascii", newline="\n")
+        port_manifest = json.loads(PORT_MANIFEST.read_text(encoding="utf-8"))
+        if port_manifest.get("version-string") != ref:
+            port_manifest["version-string"] = ref
+            PORT_MANIFEST.write_text(
+                json.dumps(port_manifest, indent=2) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            print(f"Updated WebKit vcpkg ABI identity: {ref}")
+        else:
+            print(f"WebKit vcpkg ABI identity already matches: {ref}")
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"Unable to update WebKit source identity: {error}", file=sys.stderr)
+        return 1
+
     source = DOWNLOADS / f"webkit-src-{ref}"
     verified_stamp = DOWNLOADS / f"webkit-src-{ref}.orion-verified"
     if source.exists():
@@ -131,12 +235,12 @@ def main() -> int:
             actual = run_git("rev-parse", "HEAD", cwd=source)
             if actual == ref:
                 apply_windows_source_compatibility_patch(source)
-                verified_stamp.write_text(ref + "\n", encoding="ascii")
+                verified_stamp.write_text(ref + "\n", encoding="ascii", newline="\n")
+                write_snapshot_metadata(ref, cutoff, committer_date, source_kind)
                 print(f"Verified public WebKit checkout {ref}")
-                return 0
-        except (subprocess.CalledProcessError, OSError):
+                return write_github_output(ref, cutoff)
+        except (subprocess.CalledProcessError, OSError, RuntimeError):
             pass
-        # Only remove the exact generated checkout beneath vcpkg downloads.
         if source.resolve().parent != DOWNLOADS.resolve():
             print(f"Refusing to remove unexpected path: {source}", file=sys.stderr)
             return 1
@@ -163,19 +267,24 @@ def main() -> int:
         )
         return 1
 
-    # Apply a narrowly scoped Windows compatibility fix after verifying the
-    # upstream commit. The patch is idempotent and fails closed if upstream
-    # changes the expected source statement.
     try:
         apply_windows_source_compatibility_patch(source)
     except (OSError, RuntimeError) as error:
         print(f"WebKit Windows compatibility patch failed: {error}", file=sys.stderr)
         return 1
 
-    # Pass the independently verified object ID to CMake. vcpkg can run Git
-    # with a different environment/PATH, so it must not re-resolve HEAD.
-    verified_stamp.write_text(actual + "\n", encoding="ascii")
-    print(f"Fetched and verified public WebKit commit {actual}")
+    verified_stamp.write_text(actual + "\n", encoding="ascii", newline="\n")
+    write_snapshot_metadata(ref, cutoff, committer_date, source_kind)
+    print(f"Fetched and verified official WebKit main snapshot {actual}")
+    return write_github_output(ref, cutoff)
+
+
+def write_github_output(ref: str, cutoff: datetime) -> int:
+    output_path = os.environ.get("GITHUB_OUTPUT")
+    if output_path:
+        with open(output_path, "a", encoding="utf-8", newline="\n") as output:
+            output.write(f"ref={ref}\n")
+            output.write(f"cutoff_utc={cutoff.isoformat()}\n")
     return 0
 
 
