@@ -37,6 +37,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import uuid
 import zipfile
@@ -492,7 +493,7 @@ def _official_distribution(version: str) -> tuple[str, str, str]:
         or "\\" in name
     ):
         raise RuntimeError(f"Invalid official CEF archive filename: {name!r}")
-    return entry.get("channel", "stable"), name, archive["sha1"].lower()
+    return entry.get("channel", ""), name, archive["sha1"].lower()
 
 
 def _official_download_url(archive_name: str) -> str:
