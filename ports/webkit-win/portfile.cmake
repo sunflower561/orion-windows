@@ -46,26 +46,46 @@ vcpkg_find_acquire_program(GPERF)
 get_filename_component(GPERF_DIR "${GPERF}" DIRECTORY)
 vcpkg_add_to_path("${GPERF_DIR}")
 
-# WebKit on Windows requires clang-cl. Use the pinned version from
-# vcpkg-tools.json instead of the VS-bundled one.
-# Clang 21+ has a mangling regression that breaks WebKit:
-# https://github.com/llvm/llvm-project/issues/191588
-set(_tools_json "${CMAKE_CURRENT_LIST_DIR}/../../vcpkg-tools.json")
-execute_process(
-    COMMAND "${DOWNLOADS}/../vcpkg.exe" fetch clang-cl "--z-tool-data-file=${_tools_json}"
-    OUTPUT_VARIABLE _clang_cl_output
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE _fetch_result
-)
-if(NOT _fetch_result EQUAL 0)
-    message(FATAL_ERROR "Failed to fetch pinned clang-cl via vcpkg.")
+# WebKit on Windows requires clang-cl. The CI setup installs the latest
+# official LLVM stable release and verifies its published SHA-256 digest.
+# WebKit's Windows port contains the upstream workaround for LLVM issue #191588.
+if("$ENV{ORION_CLANG_CL}" STREQUAL "")
+    message(FATAL_ERROR "ORION_CLANG_CL is not set. Run scripts/setup_llvm_clang.ps1 before vcpkg install.")
 endif()
-# vcpkg fetch prints the path on the last line
-string(REGEX MATCH "[^\n]+$" CLANG_CL "${_clang_cl_output}")
+set(CLANG_CL "$ENV{ORION_CLANG_CL}")
+if(NOT EXISTS "${CLANG_CL}")
+    message(FATAL_ERROR "Verified LLVM clang-cl executable is missing: ${CLANG_CL}")
+endif()
+if("$ENV{ORION_CLANG_VERSION}" STREQUAL "")
+    message(FATAL_ERROR "ORION_CLANG_VERSION is not set; refusing an unidentified compiler.")
+endif()
+execute_process(
+    COMMAND "${CLANG_CL}" --version
+    OUTPUT_VARIABLE _clang_version_output
+    ERROR_VARIABLE _clang_version_error
+    RESULT_VARIABLE _clang_version_result
+)
+if(NOT _clang_version_result EQUAL 0)
+    message(FATAL_ERROR "Unable to execute selected clang-cl: ${_clang_version_error}")
+endif()
+if(NOT _clang_version_output MATCHES "clang version ([0-9]+[.][0-9]+[.][0-9]+)")
+    message(FATAL_ERROR "Unable to parse selected clang-cl version: ${_clang_version_output}")
+endif()
+set(_actual_clang_version "${CMAKE_MATCH_1}")
+if(NOT _actual_clang_version STREQUAL "$ENV{ORION_CLANG_VERSION}")
+    message(FATAL_ERROR
+        "clang-cl version mismatch: expected $ENV{ORION_CLANG_VERSION}, "
+        "actual ${_actual_clang_version}.")
+endif()
+if(_actual_clang_version VERSION_LESS "22.0.0")
+    message(FATAL_ERROR
+        "MSVC 14.52 requires Clang 22 or newer; found ${_actual_clang_version}.")
+endif()
 get_filename_component(CLANG_CL_DIR "${CLANG_CL}" DIRECTORY)
 vcpkg_add_to_path(PREPEND "${CLANG_CL_DIR}")
 set(ENV{CC} "${CLANG_CL}")
 set(ENV{CXX} "${CLANG_CL}")
+message(STATUS "Verified WebKit clang-cl: ${_actual_clang_version} (${CLANG_CL})")
 
 # Tool paths (portfile-specific — tools come from vcpkg_find_acquire_program)
 set(TOOL_OPTIONS
