@@ -75,7 +75,8 @@
             "directwrite",
             "icu"
           ]
-        }
+        },
+        "expat"
       ]
     },
     "woff2": {
