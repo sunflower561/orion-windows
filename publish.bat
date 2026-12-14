@@ -35,6 +35,11 @@ echo   payload: %PUB_SRC%
 robocopy "%PUB_SRC%" %PUBLISH_DIR% /e /nfl /ndl /njh /njs /nc /ns
 if %errorlevel% geq 8 (echo ERROR: copy failed & exit /b 1)
 
+:: Include exact upstream engine/dependency provenance in both ZIP and installer.
+if not exist vendor\build-metadata.json (echo ERROR: build metadata is missing & exit /b 1)
+copy /y vendor\build-metadata.json "%PUBLISH_DIR%\BUILD-METADATA.json" >nul
+if errorlevel 1 (echo ERROR: build metadata copy failed & exit /b 1)
+
 :: 5. Verify the layout (engine subdirs complete, no engine binary at the root)
 call scripts\check_publish_layout.py.cmd %PUBLISH_DIR% || (echo ERROR: layout check failed & exit /b 1)
 
