@@ -42,11 +42,22 @@ jobs:
             Start-Sleep -Seconds (5 * $attempt)
           }
         }
-        $stable = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+        $stable = $index.windows64.versions |
+          Where-Object {
+            $_.channel -eq "stable" -and
+            (@($_.files | Where-Object { $_.type -eq "standard" }).Count -gt 0)
+          } |
+          Select-Object -First 1
         if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
-          throw "Spotify CEF index has no stable Windows x64 build."
+          throw "Spotify CEF index has no stable Windows x64 standard distribution."
+        }
+        $standard = $stable.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace([string]$standard.name) -or
+            [string]::IsNullOrWhiteSpace([string]$standard.sha1)) {
+          throw "Spotify CEF index has incomplete standard archive metadata."
         }
         $version = [string]$stable.cef_version
+        Write-Host "Selected official CEF archive: $($standard.name)"
         New-Item -ItemType Directory -Force vendor | Out-Null
         $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
         [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
@@ -200,11 +211,22 @@ jobs:
             Start-Sleep -Seconds (5 * $attempt)
           }
         }
-        $stable = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+        $stable = $index.windows64.versions |
+          Where-Object {
+            $_.channel -eq "stable" -and
+            (@($_.files | Where-Object { $_.type -eq "standard" }).Count -gt 0)
+          } |
+          Select-Object -First 1
         if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
-          throw "Spotify CEF index has no stable Windows x64 build."
+          throw "Spotify CEF index has no stable Windows x64 standard distribution."
+        }
+        $standard = $stable.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace([string]$standard.name) -or
+            [string]::IsNullOrWhiteSpace([string]$standard.sha1)) {
+          throw "Spotify CEF index has incomplete standard archive metadata."
         }
         $version = [string]$stable.cef_version
+        Write-Host "Selected official CEF archive: $($standard.name)"
         New-Item -ItemType Directory -Force vendor | Out-Null
         $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
         [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
