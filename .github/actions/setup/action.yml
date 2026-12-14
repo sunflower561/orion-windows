@@ -52,8 +52,9 @@ runs:
       "version=$version" >> $env:GITHUB_OUTPUT
       Write-Host "Selected latest installed stable MSVC toolset: $version"
       Write-Host "Visual Studio installation: $installPath"
-      & $compiler /Bv
-      if ($LASTEXITCODE -ne 0) { throw "MSVC compiler version verification failed." }
+      & $compiler /Bv 2>&1 | Write-Host
+      # cl.exe /Bv prints its version but returns D8003 when no source is supplied;
+      # ci/check_msvc.sh below performs the authoritative executable/path check.
 
   - name: Check selected MSVC toolset
     shell: bash
