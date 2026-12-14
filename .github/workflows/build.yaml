@@ -12,9 +12,16 @@ concurrency:
 
 permissions:
   contents: read
+  packages: write
 
 env:
   VS_TARGETPATH: "/c/Program Files/Microsoft Visual Studio/18/Enterprise"
+  # vcpkg binary archives are stored by their native ABI in this repository's
+  # GitHub Packages NuGet feed. Pull requests restore only; trusted pushes write.
+  VCPKG_BINARY_SOURCES: >-
+    clear;nuget,https://nuget.pkg.github.com/sunflower561/index.json,${{ github.event_name == 'pull_request' && 'read' || 'readwrite' }}
+  VCPKG_NUGET_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+  X_VCPKG_NUGET_ID_PREFIX: orion-windows-
 
 jobs:
   build:
@@ -26,6 +33,7 @@ jobs:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
+    - uses: ./.github/actions/setup-vcpkg-cache
 
     - name: Resolve official CEF version
       id: cef-version
@@ -64,11 +72,10 @@ jobs:
         "value=$version" >> $env:GITHUB_OUTPUT
         Write-Host "Pinned official Windows x64 CEF version: $version"
 
-    - name: Restore vcpkg binary and download caches
+    - name: Restore vcpkg download cache
       uses: actions/cache/restore@v6.1.0
       with:
         path: |
-          external/vcpkg/binary_cache
           external/vcpkg/downloads
         key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
         restore-keys: |
@@ -81,14 +88,6 @@ jobs:
         if ! ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock; then
           echo "cache-miss=true" >> "$GITHUB_OUTPUT"
         fi
-
-    - name: Save vcpkg downloads for the source-build job
-      if: always() && steps.vcpkg.outputs.cache-miss == 'true'
-      uses: actions/cache/save@v6.1.0
-      with:
-        path: |
-          external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
 
     # The merged Release build always provisions CEF (OrionCefSetup); cache
     # the distribution + libcef_dll_wrapper so a Spotify-CDN outage or
@@ -200,6 +199,7 @@ jobs:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
+    - uses: ./.github/actions/setup-vcpkg-cache
 
     - name: Resolve official CEF version
       id: cef-version
@@ -238,23 +238,14 @@ jobs:
         "value=$version" >> $env:GITHUB_OUTPUT
         Write-Host "Pinned official Windows x64 CEF version: $version"
 
-    - name: Restore vcpkg binary and download caches
+    - name: Restore vcpkg download cache
       uses: actions/cache/restore@v6.1.0
       with:
         path: |
-          external/vcpkg/binary_cache
           external/vcpkg/downloads
         key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
         restore-keys: |
           vcpkg-${{ runner.os }}-x64-
-
-    - name: Restore vcpkg download bootstrap cache
-      uses: actions/cache/restore@v6.1.0
-      with:
-        path: external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
-        restore-keys: |
-          vcpkg-downloads-${{ runner.os }}-x64-
 
     - name: Fetch WebKit source
       shell: cmd
@@ -275,12 +266,11 @@ jobs:
             "$logs/build-x64-windows-rel-out.log" &
         wait $VCPKG_PID
 
-    - name: Save vcpkg binary and download caches
+    - name: Save vcpkg download cache
       if: success()
       uses: actions/cache/save@v6.1.0
       with:
         path: |
-          external/vcpkg/binary_cache
           external/vcpkg/downloads
         key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
 
