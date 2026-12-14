@@ -18,7 +18,7 @@ env:
 
 jobs:
   build:
-    runs-on: windows-larger-runner
+    runs-on: windows-2025-vs2026
     outputs:
       vcpkg-cache-miss: ${{ steps.vcpkg.outputs.cache-miss }}
 
@@ -74,8 +74,8 @@ jobs:
   build-wk-from-source:
     needs: build
     if: needs.build.outputs.vcpkg-cache-miss == 'true'
-    runs-on: windows-giant-runner
-    timeout-minutes: 105
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 360
 
     steps:
     - run: git config --global core.autocrlf false
