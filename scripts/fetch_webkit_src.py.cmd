@@ -90,7 +90,7 @@ WTF::String ContentRuleListStore::defaultStorePath()
         print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
 
     if changed:
-        target.write_text(source_text, encoding="utf-8", newline="\\n")
+        target.write_text(source_text, encoding="utf-8", newline="\n")
 
 
 def main() -> int:
