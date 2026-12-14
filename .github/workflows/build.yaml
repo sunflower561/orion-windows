@@ -27,6 +27,32 @@ jobs:
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
 
+    - name: Resolve official CEF version
+      id: cef-version
+      shell: pwsh
+      run: |
+        $uri = "https://cef-builds.spotifycdn.com/index.json"
+        $index = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          try {
+            $index = Invoke-RestMethod -Uri $uri -TimeoutSec 45
+            break
+          } catch {
+            if ($attempt -eq 3) { throw "Unable to resolve official CEF version after 3 attempts: $($_.Exception.Message)" }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+        }
+        $stable = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+        if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
+          throw "Spotify CEF index has no stable Windows x64 build."
+        }
+        $version = [string]$stable.cef_version
+        New-Item -ItemType Directory -Force vendor | Out-Null
+        $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
+        [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
+        "value=$version" >> $env:GITHUB_OUTPUT
+        Write-Host "Pinned official Windows x64 CEF version: $version"
+
     - name: Restore vcpkg binary and download caches
       uses: actions/cache/restore@v4
       with:
@@ -75,6 +101,18 @@ jobs:
       if: steps.vcpkg.outputs.cache-miss != 'true'
       shell: cmd
       run: call ci\build_release.cmd
+    - name: Verify installed CEF version
+      if: steps.build.outcome == 'success'
+      shell: pwsh
+      env:
+        EXPECTED_CEF_VERSION: ${{ steps.cef-version.outputs.value }}
+      run: |
+        $expected = "official:$env:EXPECTED_CEF_VERSION"
+        $installedFile = "vendor/cef/INSTALLED_CEF_VERSION"
+        if (!(Test-Path $installedFile)) { throw "CEF setup did not write $installedFile" }
+        $actual = (Get-Content $installedFile -Raw).Trim()
+        if ($actual -cne $expected) { throw "CEF version mismatch: expected '$expected', installed '$actual'" }
+        Write-Host "Verified installed CEF version: $actual"
 
     - name: Test
       if: steps.vcpkg.outputs.cache-miss != 'true'
@@ -148,6 +186,32 @@ jobs:
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
 
+    - name: Resolve official CEF version
+      id: cef-version
+      shell: pwsh
+      run: |
+        $uri = "https://cef-builds.spotifycdn.com/index.json"
+        $index = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          try {
+            $index = Invoke-RestMethod -Uri $uri -TimeoutSec 45
+            break
+          } catch {
+            if ($attempt -eq 3) { throw "Unable to resolve official CEF version after 3 attempts: $($_.Exception.Message)" }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+        }
+        $stable = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+        if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
+          throw "Spotify CEF index has no stable Windows x64 build."
+        }
+        $version = [string]$stable.cef_version
+        New-Item -ItemType Directory -Force vendor | Out-Null
+        $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
+        [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
+        "value=$version" >> $env:GITHUB_OUTPUT
+        Write-Host "Pinned official Windows x64 CEF version: $version"
+
     - name: Restore vcpkg binary and download caches
       uses: actions/cache/restore@v4
       with:
@@ -200,6 +264,18 @@ jobs:
       id: build
       shell: cmd
       run: call ci\build_release.cmd
+    - name: Verify installed CEF version
+      if: steps.build.outcome == 'success'
+      shell: pwsh
+      env:
+        EXPECTED_CEF_VERSION: ${{ steps.cef-version.outputs.value }}
+      run: |
+        $expected = "official:$env:EXPECTED_CEF_VERSION"
+        $installedFile = "vendor/cef/INSTALLED_CEF_VERSION"
+        if (!(Test-Path $installedFile)) { throw "CEF setup did not write $installedFile" }
+        $actual = (Get-Content $installedFile -Raw).Trim()
+        if ($actual -cne $expected) { throw "CEF version mismatch: expected '$expected', installed '$actual'" }
+        Write-Host "Verified installed CEF version: $actual"
 
     - name: Test
       shell: cmd
