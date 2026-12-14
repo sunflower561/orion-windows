@@ -76,7 +76,7 @@
   </Target>-->
 
   <Target Name="_FetchWebKitSource" BeforeTargets="VcpkgInstallManifestDependencies"
-          Inputs="$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF"
+          Inputs="$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF;$(MSBuildThisFileDirectory)scripts\fetch_webkit_src.py.cmd"
           Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.zst;$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.zst.sha256"
           Condition="'$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true'">
     <Exec Command="call &quot;$(MSBuildThisFileDirectory)scripts\fetch_webkit_src.py.cmd&quot;" />
