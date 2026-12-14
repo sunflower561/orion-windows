@@ -74,7 +74,7 @@ jobs:
   build-wk-from-source:
     needs: build
     if: needs.build.outputs.vcpkg-cache-miss == 'true'
-    runs-on: windows-giant-runner
+    runs-on: windows-2025-vs2026
     timeout-minutes: 105
 
     steps:
