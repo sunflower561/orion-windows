@@ -90,6 +90,20 @@ jobs:
       if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       run: dotnet format --verify-no-changes --verbosity diagnostic
 
+    - name: Package portable build
+      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
+      shell: cmd
+      run: call publish.bat
+
+    - name: Upload portable ZIP
+      if: success() && steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-portable
+        path: publish/*.zip
+        if-no-files-found: error
+        compression-level: 0
+
   build-wk-from-source:
     needs: build
     if: needs.build.outputs.vcpkg-cache-miss == 'true'
@@ -166,3 +180,17 @@ jobs:
     - name: dotnet format
       if: steps.build.outcome == 'success'
       run: dotnet format --verify-no-changes --verbosity diagnostic
+
+    - name: Package portable build
+      if: steps.build.outcome == 'success'
+      shell: cmd
+      run: call publish.bat
+
+    - name: Upload portable ZIP
+      if: success() && steps.build.outcome == 'success'
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-portable
+        path: publish/*.zip
+        if-no-files-found: error
+        compression-level: 0
