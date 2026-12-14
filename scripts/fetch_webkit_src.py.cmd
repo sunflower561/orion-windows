@@ -37,7 +37,7 @@ def run_git(*args: str, cwd: Path | None = None) -> str:
 
 
 def apply_windows_source_compatibility_patch(source: Path) -> None:
-    """Make Latin-1 WebKit string bytes explicit for NetworkCache::Data."""
+    """Apply narrowly scoped Windows fixes to the verified public WebKit source."""
     target = source / "Source/WebKit/UIProcess/API/APIContentRuleListStore.cpp"
     original = "writeToFile(WebKit::NetworkCache::Data(sourceJSON.span8()));"
     patched = "writeToFile(WebKit::NetworkCache::Data(asByteSpan(sourceJSON.span8())));"
@@ -46,6 +46,7 @@ def apply_windows_source_compatibility_patch(source: Path) -> None:
         raise FileNotFoundError(f"Expected WebKit source file is missing: {target}")
 
     source_text = target.read_text(encoding="utf-8")
+    changed = False
 
     # The generic ContentRuleListStore constructor references defaultStorePath(),
     # but upstream only supplies that implementation for Cocoa and GLib ports.
@@ -66,22 +67,30 @@ WTF::String ContentRuleListStore::defaultStorePath()
 """
     if default_store_impl.strip() not in source_text:
         if source_text.count(default_store_anchor) != 1:
-            raise new Error("APIContentRuleListStore.cpp no longer matches the expected Windows defaultStorePath insertion point; refusing to patch.")
+            raise RuntimeError(
+                "APIContentRuleListStore.cpp no longer matches the expected "
+                "Windows defaultStorePath insertion point; refusing to patch."
+            )
         source_text = source_text.replace(default_store_anchor, default_store_impl + default_store_anchor, 1)
+        changed = True
         print("Added the missing Windows ContentRuleListStore::defaultStorePath implementation")
     else:
         print("Verified Windows ContentRuleListStore::defaultStorePath implementation is already applied")
-    if patched in source_text:
-        print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
-        return
-    if source_text.count(original) != 1:
-        raise RuntimeError(
-            "WebKit source no longer matches the expected NetworkCache::Data call; "
-            "refusing to apply an unverified compatibility patch."
-        )
 
-    target.write_text(source_text.replace(original, patched, 1), encoding="utf-8", newline="\n")
-    print("Applied explicit byte-span conversion for WebKit NetworkCache::Data")
+    if patched not in source_text:
+        if source_text.count(original) != 1:
+            raise RuntimeError(
+                "WebKit source no longer matches the expected NetworkCache::Data call; "
+                "refusing to apply an unverified compatibility patch."
+            )
+        source_text = source_text.replace(original, patched, 1)
+        changed = True
+        print("Applied explicit byte-span conversion for WebKit NetworkCache::Data")
+    else:
+        print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
+
+    if changed:
+        target.write_text(source_text, encoding="utf-8", newline="\\n")
 
 
 def main() -> int:
