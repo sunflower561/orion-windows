@@ -93,23 +93,46 @@ vcpkg_cmake_build()
 set(REL_BUILD_DIR "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 set(DBG_BUILD_DIR "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-dbg")
 
-# Fail before packaging if any runtime component required by Orion is absent.
-set(_required_webkit_runtime_files
-    "${REL_BUILD_DIR}/bin/WebKit2.dll"
-    "${REL_BUILD_DIR}/bin/JavaScriptCore.dll"
-    "${REL_BUILD_DIR}/bin/WebKitWebProcess.exe"
-    "${REL_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
-    "${REL_BUILD_DIR}/bin/WebKitGPUProcess.exe"
-    "${REL_BUILD_DIR}/lib/WebKit2.lib"
-    "${REL_BUILD_DIR}/lib/JavaScriptCore.lib"
-)
-foreach(_required_file IN LISTS _required_webkit_runtime_files)
-    if(NOT EXISTS "${_required_file}")
-        message(FATAL_ERROR "Required Orion WebKit runtime artifact is missing: ${_required_file}")
+# Validate only the configurations requested by the active triplet.
+# A debug-only triplet must not be rejected for lacking Release outputs.
+if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "release")
+    set(_required_rel_files
+        "${REL_BUILD_DIR}/bin/WebKit2.dll"
+        "${REL_BUILD_DIR}/bin/JavaScriptCore.dll"
+        "${REL_BUILD_DIR}/bin/WebKitWebProcess.exe"
+        "${REL_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
+        "${REL_BUILD_DIR}/bin/WebKitGPUProcess.exe"
+        "${REL_BUILD_DIR}/lib/WebKit2.lib"
+        "${REL_BUILD_DIR}/lib/JavaScriptCore.lib"
+    )
+    foreach(_required_file IN LISTS _required_rel_files)
+        if(NOT EXISTS "${_required_file}")
+            message(FATAL_ERROR "Required Orion WebKit Release artifact is missing: ${_required_file}")
+        endif()
+    endforeach()
+    if(NOT IS_DIRECTORY "${REL_BUILD_DIR}/bin/WebKit.resources")
+        message(FATAL_ERROR "Required WebKit Release resources are missing: ${REL_BUILD_DIR}/bin/WebKit.resources")
     endif()
-endforeach()
-if(NOT IS_DIRECTORY "${REL_BUILD_DIR}/bin/WebKit.resources")
-    message(FATAL_ERROR "Required WebKit.resources directory is missing: ${REL_BUILD_DIR}/bin/WebKit.resources")
+endif()
+
+if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "debug")
+    set(_required_dbg_files
+        "${DBG_BUILD_DIR}/bin/WebKit2.dll"
+        "${DBG_BUILD_DIR}/bin/JavaScriptCore.dll"
+        "${DBG_BUILD_DIR}/bin/WebKitWebProcess.exe"
+        "${DBG_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
+        "${DBG_BUILD_DIR}/bin/WebKitGPUProcess.exe"
+        "${DBG_BUILD_DIR}/lib/WebKit2.lib"
+        "${DBG_BUILD_DIR}/lib/JavaScriptCore.lib"
+    )
+    foreach(_required_file IN LISTS _required_dbg_files)
+        if(NOT EXISTS "${_required_file}")
+            message(FATAL_ERROR "Required Orion WebKit Debug artifact is missing: ${_required_file}")
+        endif()
+    endforeach()
+    if(VCPKG_BUILD_TYPE STREQUAL "debug" AND NOT IS_DIRECTORY "${DBG_BUILD_DIR}/bin/WebKit.resources")
+        message(FATAL_ERROR "Required WebKit Debug resources are missing: ${DBG_BUILD_DIR}/bin/WebKit.resources")
+    endif()
 endif()
 
 # --- Manual install (WebKit has no install() targets on Windows) ---
@@ -145,11 +168,15 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "release")
 
     # EXEs (WebProcess, NetworkProcess, GPUProcess, MiniBrowser, etc.)
     file(GLOB release_exes "${REL_BUILD_DIR}/bin/*.exe")
-    file(INSTALL ${release_exes} DESTINATION "${CURRENT_PACKAGES_DIR}/bin")
+    if(release_exes)
+        file(INSTALL ${release_exes} DESTINATION "${CURRENT_PACKAGES_DIR}/bin")
+    endif()
 
     # Import libraries
     file(GLOB release_libs "${REL_BUILD_DIR}/lib/*.lib")
-    file(INSTALL ${release_libs} DESTINATION "${CURRENT_PACKAGES_DIR}/lib")
+    if(release_libs)
+        file(INSTALL ${release_libs} DESTINATION "${CURRENT_PACKAGES_DIR}/lib")
+    endif()
 
     # PDB files
     file(GLOB release_pdbs_bin "${REL_BUILD_DIR}/bin/*.pdb")
@@ -162,10 +189,8 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "release")
     endif()
 
     # Resources
-    if(EXISTS "${REL_BUILD_DIR}/bin/WebKit.resources")
-        file(INSTALL "${REL_BUILD_DIR}/bin/WebKit.resources/"
-             DESTINATION "${CURRENT_PACKAGES_DIR}/share/webkit/WebKit.resources")
-    endif()
+    file(INSTALL "${REL_BUILD_DIR}/bin/WebKit.resources/"
+         DESTINATION "${CURRENT_PACKAGES_DIR}/share/webkit/WebKit.resources")
 endif()
 
 # Debug binaries
@@ -190,10 +215,14 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "debug")
     endif()
 
     file(GLOB debug_exes "${DBG_BUILD_DIR}/bin/*.exe")
-    file(INSTALL ${debug_exes} DESTINATION "${CURRENT_PACKAGES_DIR}/debug/bin")
+    if(debug_exes)
+        file(INSTALL ${debug_exes} DESTINATION "${CURRENT_PACKAGES_DIR}/debug/bin")
+    endif()
 
     file(GLOB debug_libs "${DBG_BUILD_DIR}/lib/*.lib")
-    file(INSTALL ${debug_libs} DESTINATION "${CURRENT_PACKAGES_DIR}/debug/lib")
+    if(debug_libs)
+        file(INSTALL ${debug_libs} DESTINATION "${CURRENT_PACKAGES_DIR}/debug/lib")
+    endif()
 
     file(GLOB debug_pdbs_bin "${DBG_BUILD_DIR}/bin/*.pdb")
     file(GLOB debug_pdbs_lib "${DBG_BUILD_DIR}/lib/*.pdb")
@@ -202,6 +231,11 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "debug")
     endif()
     if(debug_pdbs_lib)
         file(INSTALL ${debug_pdbs_lib} DESTINATION "${CURRENT_PACKAGES_DIR}/debug/lib")
+    endif()
+
+    if(VCPKG_BUILD_TYPE STREQUAL "debug")
+        file(INSTALL "${DBG_BUILD_DIR}/bin/WebKit.resources/"
+             DESTINATION "${CURRENT_PACKAGES_DIR}/share/webkit/WebKit.resources")
     endif()
 endif()
 
