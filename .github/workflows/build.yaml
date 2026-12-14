@@ -15,7 +15,6 @@ permissions:
   packages: write
 
 env:
-  VS_TARGETPATH: "/c/Program Files/Microsoft Visual Studio/18/Enterprise"
   # vcpkg binary archives are stored by their native ABI in this repository's
   # GitHub Packages NuGet feed. Pull requests restore only; trusted pushes write.
   VCPKG_BINARY_SOURCES: >-
@@ -33,6 +32,7 @@ jobs:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
+      id: setup
     - uses: ./.github/actions/setup-vcpkg-cache
 
     - name: Resolve official CEF version
@@ -98,7 +98,7 @@ jobs:
       uses: actions/cache@v6.1.0
       with:
         path: vendor/cef
-        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd', 'MSVC_VERSION') }}
+        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd') }}-msvc-${{ steps.setup.outputs.msvc-version }}
 
     - name: Provision and verify CEF
       if: steps.vcpkg.outputs.cache-miss != 'true'
@@ -278,7 +278,7 @@ jobs:
       uses: actions/cache@v6.1.0
       with:
         path: vendor/cef
-        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd', 'MSVC_VERSION') }}
+        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd') }}-msvc-${{ steps.setup.outputs.msvc-version }}
 
     - name: Provision and verify CEF
       shell: cmd
