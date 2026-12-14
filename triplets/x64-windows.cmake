@@ -19,4 +19,7 @@ set(VCPKG_PLATFORM_TOOLSET_VERSION "${ORION_MSVC_VERSION}")
 # toolset's "servicing version", Auxiliary\Microsoft.VC.ServicingVersion*.props).
 # Hash the pin instead, so ABI hashes change only on MSVC_VERSION bumps.
 set(VCPKG_DISABLE_COMPILER_TRACKING ON)
-set(VCPKG_HASH_ADDITIONAL_FILES "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION")
+set(VCPKG_HASH_ADDITIONAL_FILES
+    "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION"
+    "${CMAKE_CURRENT_LIST_DIR}/../vcpkg-tools.json"
+)
