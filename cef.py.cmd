@@ -28,6 +28,7 @@
 import ast
 import glob
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -449,15 +450,41 @@ def _get_official_channel(version: str) -> str:
     return "stable"
 
 
-def _official_download_url(version: str, channel: str) -> str:
-    encoded = version.replace("+", "%2B")
-    suffix = f"_{channel}" if channel != "stable" else ""
-    return f"https://cef-builds.spotifycdn.com/cef_binary_{encoded}_{CEF_PLATFORM}{suffix}.tar.bz2"
+def _official_distribution(version: str) -> tuple[str, str, str]:
+    """Resolve the exact standard archive advertised by the official CEF index.
+
+    Do not reconstruct CDN filenames from version/channel: the index's file
+    manifest is authoritative and includes the exact archive name and SHA1.
+    """
+    data = fetch_cef_index()
+    platform = data.get(CEF_PLATFORM, {})
+    entry = next(
+        (item for item in platform.get("versions", [])
+         if item.get("cef_version") == version),
+        None,
+    )
+    if not entry:
+        raise RuntimeError(
+            f"CEF {version} is no longer present in the official {CEF_PLATFORM} index."
+        )
+    archive = next(
+        (item for item in entry.get("files", [])
+         if item.get("type") == "standard"),
+        None,
+    )
+    if not archive or not archive.get("name") or not archive.get("sha1"):
+        raise RuntimeError(
+            f"Official CEF {version} has no standard Windows x64 archive with SHA1 metadata."
+        )
+    name = archive["name"]
+    if not name.endswith(".tar.bz2") or "/" in name or "\\" in name:
+        raise RuntimeError(f"Invalid official CEF archive filename: {name!r}")
+    return entry.get("channel", "stable"), name, archive["sha1"].lower()
 
 
-def _official_extracted_dir_name(version: str, channel: str) -> str:
-    suffix = f"_{channel}" if channel != "stable" else ""
-    return f"cef_binary_{version}_{CEF_PLATFORM}{suffix}"
+def _official_download_url(archive_name: str) -> str:
+    encoded_name = archive_name.replace("+", "%2B")
+    return f"https://cef-builds.spotifycdn.com/{encoded_name}"
 
 
 def _ensure_vcpkg():
@@ -522,34 +549,47 @@ def _clear_cef_cache():
 
 
 def _setup_official(version: str):
-    """Download and extract official CEF binary distribution."""
-    channel = _get_official_channel(version)
-    url = _official_download_url(version, channel)
-    archive_name = url.rsplit("/", 1)[1].replace("%2B", "+")
+    """Download and extract the exact official CEF standard distribution."""
+    channel, archive_name, expected_sha1 = _official_distribution(version)
+    url = _official_download_url(archive_name)
     archive_path = VENDOR_DIR / archive_name
-    extracted = VENDOR_DIR / _official_extracted_dir_name(version, channel)
+    extracted = VENDOR_DIR / archive_name.removesuffix(".tar.bz2")
 
     if CEF_DIR.exists():
         print("Removing old CEF...")
         _remove_cef_dir()
 
     _clear_cef_cache()
-
     VENDOR_DIR.mkdir(parents=True, exist_ok=True)
 
-    print(f"Downloading {url}...")
-    urllib.request.urlretrieve(url, archive_path)
+    print(f"Downloading official CEF {version} ({channel}): {url}")
+    try:
+        urllib.request.urlretrieve(url, archive_path)
+        digest = hashlib.sha1()
+        with archive_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        actual_sha1 = digest.hexdigest()
+        if actual_sha1.lower() != expected_sha1:
+            raise RuntimeError(
+                f"CEF archive SHA1 mismatch: expected {expected_sha1}, got {actual_sha1}"
+            )
 
-    print("Extracting...")
-    _extract_tar_bz2(archive_path, VENDOR_DIR)
+        print("Extracting...")
+        _extract_tar_bz2(archive_path, VENDOR_DIR)
 
-    if not extracted.exists():
+        if not extracted.is_dir():
+            raise RuntimeError(
+                f"Official CEF archive did not produce expected directory: {extracted}"
+            )
+        extracted.rename(CEF_DIR)
+    except Exception:
         archive_path.unlink(missing_ok=True)
-        print(f"ERROR: Expected extracted directory not found: {extracted}")
-        sys.exit(1)
-
-    extracted.rename(CEF_DIR)
-    archive_path.unlink(missing_ok=True)
+        if extracted.exists() and extracted.is_dir():
+            shutil.rmtree(extracted, ignore_errors=True)
+        raise
+    finally:
+        archive_path.unlink(missing_ok=True)
 
 
 
