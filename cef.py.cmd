@@ -477,7 +477,7 @@ def _official_distribution(version: str) -> tuple[str, str, str]:
             f"Official CEF {version} has no standard Windows x64 archive with SHA1 metadata."
         )
     name = archive["name"]
-    if not name.endswith(".tar.bz2") or "/" in name or "\\" in name:
+    if not (name.endswith(".tar.bz2") or name.endswith(".tar.xz")) or "/" in name or "\\" in name:
         raise RuntimeError(f"Invalid official CEF archive filename: {name!r}")
     return entry.get("channel", "stable"), name, archive["sha1"].lower()
 
@@ -553,7 +553,8 @@ def _setup_official(version: str):
     channel, archive_name, expected_sha1 = _official_distribution(version)
     url = _official_download_url(archive_name)
     archive_path = VENDOR_DIR / archive_name
-    extracted = VENDOR_DIR / archive_name.removesuffix(".tar.bz2")
+    archive_suffix = ".tar.xz" if archive_name.endswith(".tar.xz") else ".tar.bz2"
+    extracted = VENDOR_DIR / archive_name.removesuffix(archive_suffix)
 
     if CEF_DIR.exists():
         print("Removing old CEF...")
