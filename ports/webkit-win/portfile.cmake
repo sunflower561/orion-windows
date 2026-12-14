@@ -93,6 +93,25 @@ vcpkg_cmake_build()
 set(REL_BUILD_DIR "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 set(DBG_BUILD_DIR "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-dbg")
 
+# Fail before packaging if any runtime component required by Orion is absent.
+set(_required_webkit_runtime_files
+    "${REL_BUILD_DIR}/bin/WebKit2.dll"
+    "${REL_BUILD_DIR}/bin/JavaScriptCore.dll"
+    "${REL_BUILD_DIR}/bin/WebKitWebProcess.exe"
+    "${REL_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
+    "${REL_BUILD_DIR}/bin/WebKitGPUProcess.exe"
+    "${REL_BUILD_DIR}/lib/WebKit2.lib"
+    "${REL_BUILD_DIR}/lib/JavaScriptCore.lib"
+)
+foreach(_required_file IN LISTS _required_webkit_runtime_files)
+    if(NOT EXISTS "${_required_file}")
+        message(FATAL_ERROR "Required Orion WebKit runtime artifact is missing: ${_required_file}")
+    endif()
+endforeach()
+if(NOT IS_DIRECTORY "${REL_BUILD_DIR}/bin/WebKit.resources")
+    message(FATAL_ERROR "Required WebKit.resources directory is missing: ${REL_BUILD_DIR}/bin/WebKit.resources")
+endif()
+
 # --- Manual install (WebKit has no install() targets on Windows) ---
 # Allow EXEs in bin/ — WebKit child processes (WebProcess, NetworkProcess,
 # GPUProcess) must be alongside DLLs at runtime.
