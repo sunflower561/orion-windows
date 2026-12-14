@@ -34,7 +34,7 @@ runs:
         throw "No stable MSVC toolset version directories were found in Visual Studio 2026."
       }
       $selected = $toolsets[0]
-      $compiler = Join-Path $selected.Path "bin\Hostx64\x64\cl.exe"
+      $compiler = Join-Path $selected.FullName "bin\Hostx64\x64\cl.exe"
       if (!(Test-Path -LiteralPath $compiler)) {
         throw "Selected MSVC toolset is incomplete: $compiler"
       }
