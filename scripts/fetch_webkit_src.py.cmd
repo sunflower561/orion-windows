@@ -109,13 +109,19 @@ def main() -> int:
     except (OSError, json.JSONDecodeError) as error:
         print(f"Unable to read WebKit port manifest: {error}", file=sys.stderr)
         return 1
+    # vcpkg includes the overlay port version in its package ABI. Keep
+    # this generated version synchronized with the upstream Git object ID
+    # automatically; developers only update WEBKIT_REF, never a second pin.
     if port_manifest.get("version-string") != ref:
-        print(
-            "WebKit ABI pin mismatch: ports/webkit-win/vcpkg.json "
-            f"version-string must equal WEBKIT_REF ({ref}).",
-            file=sys.stderr,
+        port_manifest["version-string"] = ref
+        PORT_MANIFEST.write_text(
+            json.dumps(port_manifest, indent=2) + "\\n",
+            encoding="utf-8",
+            newline="\\n",
         )
-        return 1
+        print(f"Updated WebKit vcpkg ABI version from upstream commit: {ref}")
+    else:
+        print(f"WebKit vcpkg ABI version already matches upstream commit: {ref}")
 
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     source = DOWNLOADS / f"webkit-src-{ref}"
