@@ -104,6 +104,7 @@ jobs:
         if-no-files-found: error
         compression-level: 0
     - name: Read Orion version
+      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       id: orion-version
       shell: pwsh
       run: |
@@ -112,12 +113,14 @@ jobs:
         "value=$version" >> $env:GITHUB_OUTPUT
 
     - name: Build Windows x64 installer
+      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
       with:
         path: scripts/orion-installer.iss
         options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
 
     - name: Verify installer executable
+      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       shell: pwsh
       run: |
         $installer = "publish/Orion-Windows-x64-Setup.exe"
@@ -126,6 +129,7 @@ jobs:
         Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
 
     - name: Upload Windows x64 installer
+      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       uses: actions/upload-artifact@v6
       with:
         name: Orion-Windows-x64-installer
@@ -224,6 +228,7 @@ jobs:
         if-no-files-found: error
         compression-level: 0
     - name: Read Orion version
+      if: steps.build.outcome == 'success'
       id: orion-version
       shell: pwsh
       run: |
@@ -232,12 +237,14 @@ jobs:
         "value=$version" >> $env:GITHUB_OUTPUT
 
     - name: Build Windows x64 installer
+      if: steps.build.outcome == 'success'
       uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
       with:
         path: scripts/orion-installer.iss
         options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
 
     - name: Verify installer executable
+      if: steps.build.outcome == 'success'
       shell: pwsh
       run: |
         $installer = "publish/Orion-Windows-x64-Setup.exe"
@@ -246,6 +253,7 @@ jobs:
         Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
 
     - name: Upload Windows x64 installer
+      if: steps.build.outcome == 'success'
       uses: actions/upload-artifact@v6
       with:
         name: Orion-Windows-x64-installer
