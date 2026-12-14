@@ -8,6 +8,7 @@ Git verifies every fetched object against the pinned commit hash. No Kagi
 repository, private archive, GCS bucket, or credentials are consulted.
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 REPOSITORY = "https://github.com/WebKit/WebKit.git"
 DOWNLOADS = Path("external/vcpkg/downloads")
 REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
+PORT_MANIFEST = Path("ports/webkit-win/vcpkg.json")
 
 
 def run_git(*args: str, cwd: Path | None = None) -> str:
@@ -97,6 +99,22 @@ def main() -> int:
     ref = REF_FILE.read_text(encoding="ascii").strip()
     if len(ref) != 40 or any(ch not in "0123456789abcdef" for ch in ref):
         print(f"Invalid pinned WebKit Git commit: {ref!r}", file=sys.stderr)
+        return 1
+
+    # vcpkg includes the overlay port manifest version in the package ABI.
+    # Keep it equal to WEBKIT_REF so a WebKit source revision can never reuse
+    # a binary built from a different upstream commit.
+    try:
+        port_manifest = json.loads(PORT_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"Unable to read WebKit port manifest: {error}", file=sys.stderr)
+        return 1
+    if port_manifest.get("version-string") != ref:
+        print(
+            "WebKit ABI pin mismatch: ports/webkit-win/vcpkg.json "
+            f"version-string must equal WEBKIT_REF ({ref}).",
+            file=sys.stderr,
+        )
         return 1
 
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
