@@ -35,7 +35,7 @@
        so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
        Dependencies are built from declared public registries and source archives. -->
   <PropertyGroup>
-    <_VcpkgBinarySources>clear</_VcpkgBinarySources>
+    <_VcpkgBinarySources>clear;files,$(MSBuildThisFileDirectory)external\vcpkg\binary_cache,readwrite</_VcpkgBinarySources>
     <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <UsingTask TaskName="_SetEnvVar" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
