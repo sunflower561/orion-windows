@@ -133,6 +133,31 @@ jobs:
         ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
       run: call scripts\fetch_webkit_src.py.cmd
 
+    - name: Record verified engine and toolchain provenance
+      if: success()
+      shell: pwsh
+      run: |
+        $snapshot = Get-Content vendor/webkit-snapshot.json -Raw | ConvertFrom-Json
+        $cef = (Get-Content vendor/cef/INSTALLED_CEF_VERSION -Raw).Trim()
+        $msvc = (Get-Content MSVC_VERSION -Raw).Trim()
+        if ($cef -notmatch '^official:' -or [string]::IsNullOrWhiteSpace($snapshot.commit)) {
+          throw "Build provenance is incomplete: WebKit='$($snapshot.commit)' CEF='$cef'"
+        }
+        $metadata = [ordered]@{
+          product = "Orion Windows x64"
+          webkit = $snapshot
+          cef = $cef
+          msvc_toolset = $msvc
+          build_commit = "${{ github.sha }}"
+          build_run = "${{ github.run_id }}"
+        }
+        $metadata | ConvertTo-Json -Depth 8 | Set-Content vendor/build-metadata.json -Encoding utf8
+        Add-Content $env:GITHUB_STEP_SUMMARY "### Verified build inputs"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- WebKit main: [$($snapshot.commit)](https://github.com/WebKit/WebKit/commit/$($snapshot.commit))"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- WebKit cutoff: $($snapshot.cutoff_beijing)"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- CEF: $cef"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- MSVC: $msvc"
+
     - name: Resolve official CEF stable version
       id: cef-version
       shell: pwsh
