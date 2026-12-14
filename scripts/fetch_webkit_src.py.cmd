@@ -238,7 +238,7 @@ def main() -> int:
                 verified_stamp.write_text(ref + "\n", encoding="ascii", newline="\n")
                 write_snapshot_metadata(ref, cutoff, committer_date, source_kind)
                 print(f"Verified public WebKit checkout {ref}")
-                return write_github_output(ref, cutoff)
+                return write_github_output(ref, cutoff, committer_date)
         except (subprocess.CalledProcessError, OSError, RuntimeError):
             pass
         if source.resolve().parent != DOWNLOADS.resolve():
@@ -276,15 +276,16 @@ def main() -> int:
     verified_stamp.write_text(actual + "\n", encoding="ascii", newline="\n")
     write_snapshot_metadata(ref, cutoff, committer_date, source_kind)
     print(f"Fetched and verified official WebKit main snapshot {actual}")
-    return write_github_output(ref, cutoff)
+    return write_github_output(ref, cutoff, committer_date)
 
 
-def write_github_output(ref: str, cutoff: datetime) -> int:
+def write_github_output(ref: str, cutoff: datetime, committer_date: str) -> int:
     output_path = os.environ.get("GITHUB_OUTPUT")
     if output_path:
         with open(output_path, "a", encoding="utf-8", newline="\n") as output:
             output.write(f"ref={ref}\n")
             output.write(f"cutoff_utc={cutoff.isoformat()}\n")
+            output.write(f"committer_date={committer_date}\n")
     return 0
 
 
