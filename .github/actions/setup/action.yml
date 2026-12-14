@@ -18,39 +18,47 @@ runs:
         throw "vswhere.exe was not found; cannot resolve the installed stable MSVC toolset."
       }
 
-      $installPath = (& $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-      if ([string]::IsNullOrWhiteSpace([string]$installPath) -or !(Test-Path -LiteralPath $installPath)) {
+      $installations = @(& $vswhere -all -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+      if (!$installations -or $installations.Count -eq 0) {
         throw "No Visual Studio installation with the MSVC x64/x86 component was found."
       }
 
-      $toolsetRoot = Join-Path $installPath "VC\Tools\MSVC"
-      if (!(Test-Path -LiteralPath $toolsetRoot)) {
-        throw "MSVC toolset directory is missing: $toolsetRoot"
+      $candidates = foreach ($installPath in $installations) {
+        $toolsetRoot = Join-Path $installPath "VC\Tools\MSVC"
+        if (Test-Path -LiteralPath $toolsetRoot) {
+          Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+            ForEach-Object {
+              [pscustomobject]@{ Version = [version]$_.Name; Path = $_.FullName; InstallPath = $installPath }
+            }
+        }
       }
-
-      $toolsets = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
-        Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-        Sort-Object { [version]$_.Name } -Descending
-      if (!$toolsets -or $toolsets.Count -eq 0) {
+      $selected = $candidates | Sort-Object Version -Descending | Select-Object -First 1
+      if (!$selected) {
         throw "No stable MSVC toolset version directories were found."
       }
 
-      $selected = $toolsets[0]
-      $compiler = Join-Path $selected.FullName "bin\Hostx64\x64\cl.exe"
+      $compiler = Join-Path $selected.Path "bin\Hostx64\x64\cl.exe"
       if (!(Test-Path -LiteralPath $compiler)) {
         throw "Selected MSVC toolset is incomplete: $compiler"
       }
 
+      $version = $selected.Version.ToString()
       [System.IO.File]::WriteAllText(
         (Join-Path $env:GITHUB_WORKSPACE "MSVC_VERSION"),
-        "$($selected.Name)`n",
+        "$version`n",
         [System.Text.UTF8Encoding]::new($false)
       )
-      "VS_TARGETPATH=$($installPath -replace '\\','/')" >> $env:GITHUB_ENV
-      "version=$($selected.Name)" >> $env:GITHUB_OUTPUT
-      Write-Host "Selected latest installed stable MSVC toolset: $($selected.Name)"
+
+      $installPath = [string]$selected.InstallPath
+      $drive = $installPath.Substring(0, 1).ToLowerInvariant()
+      $tail = $installPath.Substring(2).Replace('\', '/')
+      "VS_TARGETPATH=/$drive$tail" >> $env:GITHUB_ENV
+      "version=$version" >> $env:GITHUB_OUTPUT
+      Write-Host "Selected latest installed stable MSVC toolset: $version"
       Write-Host "Visual Studio installation: $installPath"
       & $compiler /Bv
+      if ($LASTEXITCODE -ne 0) { throw "MSVC compiler version verification failed." }
 
   - name: Check selected MSVC toolset
     shell: bash
