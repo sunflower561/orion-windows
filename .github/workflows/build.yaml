@@ -103,6 +103,35 @@ jobs:
         path: publish/*.zip
         if-no-files-found: error
         compression-level: 0
+    - name: Read Orion version
+      id: orion-version
+      shell: pwsh
+      run: |
+        $version = (Get-Content VERSION -Raw).Trim()
+        if ([string]::IsNullOrWhiteSpace($version)) { throw "VERSION is empty" }
+        "value=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Build Windows x64 installer
+      uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+      with:
+        path: scripts/orion-installer.iss
+        options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
+
+    - name: Verify installer executable
+      shell: pwsh
+      run: |
+        $installer = "publish/Orion-Windows-x64-Setup.exe"
+        if (!(Test-Path $installer)) { throw "Installer was not generated: $installer" }
+        if ((Get-Item $installer).Length -lt 1MB) { throw "Installer is unexpectedly small" }
+        Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
+
+    - name: Upload Windows x64 installer
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-installer
+        path: publish/Orion-Windows-x64-Setup.exe
+        if-no-files-found: error
+        compression-level: 0
 
   build-wk-from-source:
     needs: build
@@ -192,5 +221,34 @@ jobs:
       with:
         name: Orion-Windows-x64-portable
         path: publish/*.zip
+        if-no-files-found: error
+        compression-level: 0
+    - name: Read Orion version
+      id: orion-version
+      shell: pwsh
+      run: |
+        $version = (Get-Content VERSION -Raw).Trim()
+        if ([string]::IsNullOrWhiteSpace($version)) { throw "VERSION is empty" }
+        "value=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Build Windows x64 installer
+      uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+      with:
+        path: scripts/orion-installer.iss
+        options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
+
+    - name: Verify installer executable
+      shell: pwsh
+      run: |
+        $installer = "publish/Orion-Windows-x64-Setup.exe"
+        if (!(Test-Path $installer)) { throw "Installer was not generated: $installer" }
+        if ((Get-Item $installer).Length -lt 1MB) { throw "Installer is unexpectedly small" }
+        Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
+
+    - name: Upload Windows x64 installer
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-installer
+        path: publish/Orion-Windows-x64-Setup.exe
         if-no-files-found: error
         compression-level: 0
