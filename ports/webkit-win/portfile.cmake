@@ -5,22 +5,27 @@
 file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
 set(WEBKIT_SOURCE_DIR "${DOWNLOADS}/webkit-src-${WEBKIT_REF}")
+set(WEBKIT_VERIFIED_STAMP "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.orion-verified")
 if(NOT IS_DIRECTORY "${WEBKIT_SOURCE_DIR}/.git")
     message(FATAL_ERROR
         "Verified public WebKit checkout is missing: ${WEBKIT_SOURCE_DIR}.\n"
         "Run scripts/fetch_webkit_src.py.cmd before installing this port.")
 endif()
+if(NOT EXISTS "${WEBKIT_VERIFIED_STAMP}")
+    message(FATAL_ERROR
+        "Verified WebKit revision stamp is missing: ${WEBKIT_VERIFIED_STAMP}.\n"
+        "Run scripts/fetch_webkit_src.py.cmd before installing this port.")
+endif()
 
-execute_process(
-    COMMAND git -C "${WEBKIT_SOURCE_DIR}" rev-parse HEAD
-    OUTPUT_VARIABLE WEBKIT_ACTUAL_REF
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE WEBKIT_GIT_RESULT
-)
-if(NOT WEBKIT_GIT_RESULT EQUAL 0 OR NOT WEBKIT_ACTUAL_REF STREQUAL WEBKIT_REF)
+# The fetch script verifies Git HEAD using the repository Git executable
+# before writing this stamp. Avoid re-running Git inside vcpkg CMake, where
+# PATH and Git configuration can differ from the fetch step.
+file(READ "${WEBKIT_VERIFIED_STAMP}" WEBKIT_ACTUAL_REF)
+string(STRIP "${WEBKIT_ACTUAL_REF}" WEBKIT_ACTUAL_REF)
+if(NOT WEBKIT_ACTUAL_REF STREQUAL WEBKIT_REF)
     message(FATAL_ERROR
         "Public WebKit checkout revision mismatch: expected ${WEBKIT_REF}, "
-        "got '${WEBKIT_ACTUAL_REF}'.")
+        "verified ${WEBKIT_ACTUAL_REF}.")
 endif()
 set(SOURCE_PATH "${WEBKIT_SOURCE_DIR}")
 
