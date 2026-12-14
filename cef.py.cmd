@@ -564,6 +564,10 @@ def _clear_cef_cache():
 def _setup_official(version: str):
     """Download and extract the exact official CEF standard distribution."""
     channel, archive_name, expected_sha1 = _official_distribution(version)
+    if channel != "stable":
+        raise RuntimeError(
+            f"Refusing non-stable CEF channel for official build: {version} ({channel})."
+        )
     url = _official_download_url(archive_name)
     archive_path = VENDOR_DIR / archive_name
     archive_suffix = ".tar.xz" if archive_name.endswith(".tar.xz") else ".tar.bz2"
@@ -578,16 +582,34 @@ def _setup_official(version: str):
 
     print(f"Downloading official CEF {version} ({channel}): {url}")
     try:
-        urllib.request.urlretrieve(url, archive_path)
-        digest = hashlib.sha1()
-        with archive_path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        actual_sha1 = digest.hexdigest()
-        if actual_sha1.lower() != expected_sha1:
-            raise RuntimeError(
-                f"CEF archive SHA1 mismatch: expected {expected_sha1}, got {actual_sha1}"
-            )
+        last_error = None
+        for attempt in range(1, 4):
+            try:
+                archive_path.unlink(missing_ok=True)
+                urllib.request.urlretrieve(url, archive_path)
+                digest = hashlib.sha1()
+                with archive_path.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                actual_sha1 = digest.hexdigest().lower()
+                if actual_sha1 != expected_sha1:
+                    raise RuntimeError(
+                        f"CEF archive SHA1 mismatch: expected {expected_sha1}, got {actual_sha1}"
+                    )
+                last_error = None
+                break
+            except Exception as error:
+                last_error = error
+                archive_path.unlink(missing_ok=True)
+                if attempt == 3:
+                    raise RuntimeError(
+                        f"Official CEF download/verification failed after 3 attempts: {error}"
+                    ) from error
+                print(f"CEF download/verification attempt {attempt} failed: {error}; retrying...")
+                time.sleep(5 * attempt)
+
+        if last_error is not None:
+            raise last_error
 
         print("Extracting...")
         _extract_tar_bz2(archive_path, VENDOR_DIR)
