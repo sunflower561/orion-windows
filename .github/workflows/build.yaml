@@ -48,6 +48,8 @@ jobs:
     - name: Resolve latest official stable LLVM release
       id: llvm-release
       shell: pwsh
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
       run: ./scripts/setup_llvm_clang.ps1 -Resolve
 
     - name: Restore vcpkg download cache
