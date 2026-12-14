@@ -265,9 +265,13 @@ not function. Even on WebKit, the support is partial:
   (`WKURLSchemeHandlerRef.h`, `WKURLSchemeTask`, and
   `WKPageConfigurationSetURLSchemeHandlerForURLScheme`). These declarations
   are absent from the checked public WebKit revision
-  (`0e14ea48a5a03cebd5ef154e20ead49541c2b1e2`), including its
+  (`c0c58400b7472ace905c8069d786799ad476604f`), including its
   `WKPageConfigurationRef.h`. The public C API exposes scheme security flags,
-  but not the request/response handler used by Orion. A public-source port
+  but not the request/response handler used by Orion. The Windows WebKit
+  build options now explicitly enable upstream `ENABLE_WK_WEB_EXTENSIONS`
+  and `ENABLE_CONTENT_EXTENSIONS`; this preserves the upstream WebKit feature
+  implementations but does not replace Orion's missing fork-specific scheme
+  handler, isolated-world, or per-handler teardown APIs. A public-source port
   therefore needs a maintained WebKit C API implementation and IPC/runtime
   tests before extension pages can be considered functional. Replacing the
   private archive URL alone does not solve this engine gap.
