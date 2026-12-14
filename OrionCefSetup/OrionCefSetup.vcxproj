@@ -41,18 +41,18 @@
   <!-- Both configs call cef.py.cmd setup — it reads vendor/CEF_VERSION to determine
        whether to set up an official (Spotify CDN), source (GCS), or local build. -->
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <NMakeBuildCommandLine>$(SolutionDir)cef.py.cmd setup</NMakeBuildCommandLine>
+    <NMakeBuildCommandLine>cd /d &quot;$(SolutionDir)&quot; &amp;&amp; &quot;$(SolutionDir)bin\uv.exe&quot; run python &quot;$(SolutionDir)cef.py.cmd&quot; setup</NMakeBuildCommandLine>
     <NMakeCleanCommandLine>if exist "$(SolutionDir)vendor\cef\build" rmdir /s /q "$(SolutionDir)vendor\cef\build"</NMakeCleanCommandLine>
     <NMakeReBuildCommandLine>if exist "$(SolutionDir)vendor\cef\build" rmdir /s /q "$(SolutionDir)vendor\cef\build"
-$(SolutionDir)cef.py.cmd setup</NMakeReBuildCommandLine>
+cd /d &quot;$(SolutionDir)&quot; &amp;&amp; &quot;$(SolutionDir)bin\uv.exe&quot; run python &quot;$(SolutionDir)cef.py.cmd&quot; setup</NMakeReBuildCommandLine>
     <NMakeOutput>$(SolutionDir)vendor\cef\build\libcef_dll_wrapper\Debug\libcef_dll_wrapper.lib</NMakeOutput>
     <NMakePreprocessorDefinitions>_DEBUG;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <NMakeBuildCommandLine>$(SolutionDir)cef.py.cmd setup</NMakeBuildCommandLine>
+    <NMakeBuildCommandLine>cd /d &quot;$(SolutionDir)&quot; &amp;&amp; &quot;$(SolutionDir)bin\uv.exe&quot; run python &quot;$(SolutionDir)cef.py.cmd&quot; setup</NMakeBuildCommandLine>
     <NMakeCleanCommandLine>if exist "$(SolutionDir)vendor\cef\build" rmdir /s /q "$(SolutionDir)vendor\cef\build"</NMakeCleanCommandLine>
     <NMakeReBuildCommandLine>if exist "$(SolutionDir)vendor\cef\build" rmdir /s /q "$(SolutionDir)vendor\cef\build"
-$(SolutionDir)cef.py.cmd setup</NMakeReBuildCommandLine>
+cd /d &quot;$(SolutionDir)&quot; &amp;&amp; &quot;$(SolutionDir)bin\uv.exe&quot; run python &quot;$(SolutionDir)cef.py.cmd&quot; setup</NMakeReBuildCommandLine>
     <NMakeOutput>$(SolutionDir)vendor\cef\build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</NMakeOutput>
     <NMakePreprocessorDefinitions>NDEBUG;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
   </PropertyGroup>
