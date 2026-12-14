@@ -18,26 +18,22 @@ runs:
         throw "vswhere.exe was not found; cannot resolve the installed stable MSVC toolset."
       }
 
-      $installations = @(& $vswhere -all -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-      if (!$installations -or $installations.Count -eq 0) {
-        throw "No Visual Studio installation with the MSVC x64/x86 component was found."
+      $installPath = (& $vswhere -latest -version 18.0 -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+      if ([string]::IsNullOrWhiteSpace([string]$installPath) -or !(Test-Path -LiteralPath $installPath)) {
+        throw "No stable Visual Studio 2026 installation with the MSVC x64/x86 component was found."
       }
 
-      $candidates = foreach ($installPath in $installations) {
-        $toolsetRoot = Join-Path $installPath "VC\Tools\MSVC"
-        if (Test-Path -LiteralPath $toolsetRoot) {
-          Get-ChildItem -LiteralPath $toolsetRoot -Directory |
-            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-            ForEach-Object {
-              [pscustomobject]@{ Version = [version]$_.Name; Path = $_.FullName; InstallPath = $installPath }
-            }
-        }
+      $toolsetRoot = Join-Path $installPath "VC\Tools\MSVC"
+      if (!(Test-Path -LiteralPath $toolsetRoot)) {
+        throw "MSVC toolset directory is missing: $toolsetRoot"
       }
-      $selected = $candidates | Sort-Object Version -Descending | Select-Object -First 1
-      if (!$selected) {
-        throw "No stable MSVC toolset version directories were found."
+      $toolsets = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+        Sort-Object { [version]$_.Name } -Descending
+      if (!$toolsets -or $toolsets.Count -eq 0) {
+        throw "No stable MSVC toolset version directories were found in Visual Studio 2026."
       }
-
+      $selected = $toolsets[0]
       $compiler = Join-Path $selected.Path "bin\Hostx64\x64\cl.exe"
       if (!(Test-Path -LiteralPath $compiler)) {
         throw "Selected MSVC toolset is incomplete: $compiler"
@@ -50,7 +46,6 @@ runs:
         [System.Text.UTF8Encoding]::new($false)
       )
 
-      $installPath = [string]$selected.InstallPath
       $drive = $installPath.Substring(0, 1).ToLowerInvariant()
       $tail = $installPath.Substring(2).Replace('\', '/')
       "VS_TARGETPATH=/$drive$tail" >> $env:GITHUB_ENV
