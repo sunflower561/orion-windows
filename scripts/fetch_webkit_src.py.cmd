@@ -44,10 +44,12 @@ def main() -> int:
 
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     source = DOWNLOADS / f"webkit-src-{ref}"
+    verified_stamp = DOWNLOADS / f"webkit-src-{ref}.orion-verified"
     if source.exists():
         try:
             actual = run_git("rev-parse", "HEAD", cwd=source)
             if actual == ref:
+                verified_stamp.write_text(ref + "\\n", encoding="ascii")
                 print(f"Verified public WebKit checkout {ref}")
                 return 0
         except (subprocess.CalledProcessError, OSError):
@@ -57,6 +59,9 @@ def main() -> int:
             print(f"Refusing to remove unexpected path: {source}", file=sys.stderr)
             return 1
         shutil.rmtree(source)
+        verified_stamp.unlink(missing_ok=True)
+    else:
+        verified_stamp.unlink(missing_ok=True)
 
     source.mkdir(parents=True)
     try:
@@ -76,6 +81,9 @@ def main() -> int:
         )
         return 1
 
+    # Pass the independently verified object ID to CMake. vcpkg can run Git
+    # with a different environment/PATH, so it must not re-resolve HEAD.
+    verified_stamp.write_text(actual + "\\n", encoding="ascii")
     print(f"Fetched and verified public WebKit commit {actual}")
     return 0
 
