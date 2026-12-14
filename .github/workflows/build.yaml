@@ -290,6 +290,10 @@ VERSION') }}
         path: vendor/cef
         key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd', 'MSVC_VERSION') }}
 
+    - name: Provision and verify CEF
+      shell: cmd
+      run: bin\\uv.exe run python cef.py.cmd setup
+
     - name: Configure core module
       shell: cmd
       run: call ci\update_core_module.cmd
