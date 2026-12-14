@@ -1,0 +1,36 @@
+name: Configure vcpkg GitHub Packages binary cache
+
+runs:
+  using: composite
+  steps:
+    - name: Configure authenticated NuGet source
+      shell: pwsh
+      env:
+        FEED_URL: https://nuget.pkg.github.com/sunflower561/index.json
+        FEED_USERNAME: \${{ github.actor }}
+        FEED_TOKEN: \${{ github.token }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $vcpkgOutput = & "$env:GITHUB_WORKSPACE\vcpkg.cmd" fetch nuget
+        if ($LASTEXITCODE -ne 0) {
+          throw "vcpkg failed to locate its pinned NuGet client (exit code $LASTEXITCODE)."
+        }
+
+        $nugetPath = $vcpkgOutput |
+          ForEach-Object { ([string]$_).Trim().Trim('"') } |
+          Where-Object { $_ -match '(^|[\\/])nuget\.exe$' -and (Test-Path -LiteralPath $_) } |
+          Select-Object -Last 1
+
+        if ([string]::IsNullOrWhiteSpace([string]$nugetPath)) {
+          throw "vcpkg fetch nuget did not return an existing nuget.exe path."
+        }
+
+        & $nugetPath sources add -Name "GitHubPackages" -Source $env:FEED_URL -UserName $env:FEED_USERNAME -Password $env:FEED_TOKEN -StorePasswordInClearText
+        if ($LASTEXITCODE -ne 0) {
+          throw "Failed to configure authenticated GitHub Packages NuGet source."
+        }
+
+        & $nugetPath setapikey $env:FEED_TOKEN -Source $env:FEED_URL
+        if ($LASTEXITCODE -ne 0) {
+          throw "Failed to configure GitHub Packages NuGet API key."
+        }
