@@ -49,7 +49,7 @@ def main() -> int:
         try:
             actual = run_git("rev-parse", "HEAD", cwd=source)
             if actual == ref:
-                verified_stamp.write_text(ref + "\\n", encoding="ascii")
+                verified_stamp.write_text(ref + "\n", encoding="ascii")
                 print(f"Verified public WebKit checkout {ref}")
                 return 0
         except (subprocess.CalledProcessError, OSError):
@@ -83,7 +83,7 @@ def main() -> int:
 
     # Pass the independently verified object ID to CMake. vcpkg can run Git
     # with a different environment/PATH, so it must not re-resolve HEAD.
-    verified_stamp.write_text(actual + "\\n", encoding="ascii")
+    verified_stamp.write_text(actual + "\n", encoding="ascii")
     print(f"Fetched and verified public WebKit commit {actual}")
     return 0
 
