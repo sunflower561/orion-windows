@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  # WebKit has its own build job. Its clang-cl/vcpkg toolchain and long native
-  # compile do not share a process environment with the Orion application job.
+  # WebKit has its own build job. It resolves and SHA-256 verifies the latest
+  # official stable LLVM clang-cl release; both jobs use the same compiler ABI.
   build-webkit:
     name: Build WebKit and vcpkg dependencies
     outputs:
