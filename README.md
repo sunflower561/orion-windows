@@ -284,11 +284,13 @@ vcpkg uses a local file-based binary cache by default
 different local cache directory. The former Kagi-only GCS binary cache is
 disabled in both `vcpkg.cmd` and the MSBuild environment.
 
-**A clean public-only WebKit build is not available yet.** The pinned WebKit
-revision and source archive are still tied to Kagi's private build pipeline.
-The WebKit port will fail if its exact source archive is not already present
-in `external/vcpkg/downloads`. Do not treat the CEF-only build path or the
-local vcpkg cache as proof that WebKit can be built from public sources.
+The Windows port now fetches a pinned commit directly from the public
+`WebKit/WebKit` Git repository and verifies the checked-out Git commit before
+vcpkg configures the port. This removes the former private Kagi archive and
+GCS dependency. The full Orion WebKit integration is still incomplete: the
+public C API does not yet provide Orion's custom URL-scheme request handler,
+so source acquisition alone does not make the WebKit engine buildable or
+functional.
 
 ### Initialize submodules
 
@@ -311,20 +313,27 @@ ci\unittest.cmd         # dotnet test UnitTest (Release, x64)
 
 ### WebKit
 
-WebKit is currently built through the `webkit-win` vcpkg overlay port,
-but its source acquisition is not yet public/reproducible. The port expects
-`webkit-src-<WEBKIT_REF>.tar.zst` and its `.sha256` sidecar in
-`external/vcpkg/downloads`. Both the build wrapper and vcpkg port verify the
-archive digest. The fetch script refuses to contact Kagi's private GCS bucket;
-it only validates an archive already provisioned locally. A clean checkout
-cannot provision WebKit until a public source revision, public archive URL,
-and Orion compatibility patches are implemented.
+WebKit is built through the `webkit-win` vcpkg overlay port.
+`scripts/fetch_webkit_src.py.cmd` fetches the exact commit in
+`ports/webkit-win/WEBKIT_REF` from `https://github.com/WebKit/WebKit.git`,
+checks out that commit detached, and verifies `git rev-parse HEAD`. The
+portfile repeats the revision check before configuring the Windows CMake
+port. No Kagi Git repository, private GCS bucket, archive, or credentials are
+used for WebKit source acquisition.
 
-The vcpkg binary cache is local and file-based by default. There is no
-automatic upload to Kagi's former GCS binary cache. Replacing the private
-source-fetch pipeline requires a verified public WebKit revision, a public
-source archive/checksum path, and a compatibility port build; changing only
-`WEBKIT_REF` is insufficient.
+The pinned source is public upstream commit
+`c0c58400b7472ace905c8069d786799ad476604f`. This is source acquisition, not
+proof that Orion's Windows engine integration is complete. The public C API
+still lacks the fork-specific URL-scheme handler and request details used by
+Orion; those APIs need a maintained implementation and tests before the
+WebKit engine can compile and provide secure extension pages. The public API
+also lacks named isolated-world message handlers and match-pattern script
+injection; those requests remain fail-closed rather than being weakened.
+
+The vcpkg binary cache is local and file-based by default. CI restores and
+saves vcpkg binary packages and downloaded build tools under a key derived
+from the manifest, registry, ports, triplets, tool definitions, and MSVC pin.
+There is no automatic upload to Kagi's former GCS binary cache.
 
 ### CEF
 
