@@ -1,9 +1,58 @@
----
 name: Setup build environment
+outputs:
+  msvc-version:
+    description: Latest stable MSVC toolset version selected on this runner
+    value: ${{ steps.resolve-msvc.outputs.version }}
+
 runs:
   using: composite
   steps:
-  - name: Check that correct MSVC version is installed
+  - name: Resolve latest installed stable MSVC toolset
+    id: resolve-msvc
+    shell: pwsh
+    run: |
+      $ErrorActionPreference = "Stop"
+      $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+      $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
+      if (!(Test-Path -LiteralPath $vswhere)) {
+        throw "vswhere.exe was not found; cannot resolve the installed stable MSVC toolset."
+      }
+
+      $installPath = (& $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+      if ([string]::IsNullOrWhiteSpace([string]$installPath) -or !(Test-Path -LiteralPath $installPath)) {
+        throw "No Visual Studio installation with the MSVC x64/x86 component was found."
+      }
+
+      $toolsetRoot = Join-Path $installPath "VC\Tools\MSVC"
+      if (!(Test-Path -LiteralPath $toolsetRoot)) {
+        throw "MSVC toolset directory is missing: $toolsetRoot"
+      }
+
+      $toolsets = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+        Sort-Object { [version]$_.Name } -Descending
+      if (!$toolsets -or $toolsets.Count -eq 0) {
+        throw "No stable MSVC toolset version directories were found."
+      }
+
+      $selected = $toolsets[0]
+      $compiler = Join-Path $selected.FullName "bin\Hostx64\x64\cl.exe"
+      if (!(Test-Path -LiteralPath $compiler)) {
+        throw "Selected MSVC toolset is incomplete: $compiler"
+      }
+
+      [System.IO.File]::WriteAllText(
+        (Join-Path $env:GITHUB_WORKSPACE "MSVC_VERSION"),
+        "$($selected.Name)`n",
+        [System.Text.UTF8Encoding]::new($false)
+      )
+      "VS_TARGETPATH=$($installPath -replace '\\','/')" >> $env:GITHUB_ENV
+      "version=$($selected.Name)" >> $env:GITHUB_OUTPUT
+      Write-Host "Selected latest installed stable MSVC toolset: $($selected.Name)"
+      Write-Host "Visual Studio installation: $installPath"
+      & $compiler /Bv
+
+  - name: Check selected MSVC toolset
     shell: bash
     run: ./ci/check_msvc.sh
 
