@@ -39,7 +39,7 @@ runs:
         throw "Selected MSVC toolset is incomplete: $compiler"
       }
 
-      $version = $selected.Version.ToString()
+      $version = $selected.Name
       [System.IO.File]::WriteAllText(
         (Join-Path $env:GITHUB_WORKSPACE "MSVC_VERSION"),
         "$version`n",
