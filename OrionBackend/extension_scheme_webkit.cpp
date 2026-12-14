@@ -177,7 +177,7 @@ void extensionSchemeStart(WKPageConfigurationRef, WKURLSchemeTaskRef task, const
     auto wkPath = wkUrl.get() ? adoptWK(WKURLCopyPath(wkUrl.get())) : WKPtr<WKStringRef>();
     if (!wkUrlString.get() || !wkScheme.get() || !wkHost.get()) {
         orion::log_warning("ExtensionScheme> request URL missing scheme/host -> 404");
-        sendErrorPage(task, 404, "Malformed extension URL.");
+        sendErrorPage(task, 404, "Malformed extension URL.", {});
         return;
     }
     const std::string url = narrow(createString(wkUrlString.get()));
@@ -191,7 +191,7 @@ void extensionSchemeStart(WKPageConfigurationRef, WKURLSchemeTaskRef task, const
         orion::log_warning(
             "ExtensionScheme> no core handler for scheme '%s' yet (profile world not activated; "
             "ConfigureWebViewExtensions not called?) -> 503", scheme.c_str());
-        sendErrorPage(task, 503, "Extension runtime not ready.");
+        sendErrorPage(task, 503, "Extension runtime not ready.", {});
         return;
     }
 
@@ -241,7 +241,7 @@ void extensionSchemeStart(WKPageConfigurationRef, WKURLSchemeTaskRef task, const
     // origin, request headers, or body. Treating the extension URL host as
     // the page origin would bypass the core's same-origin check.
     orion::log_error("ExtensionScheme> public WebKit lacks request-origin details; refusing extension request");
-    sendErrorPage(task, 403, "This WebKit build cannot securely identify the requesting page.");
+    sendErrorPage(task, 403, "This WebKit build cannot securely identify the requesting page.", {});
     return;
 #endif
 
