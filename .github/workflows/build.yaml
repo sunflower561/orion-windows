@@ -76,9 +76,8 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: |
-          external/vcpkg/binary_cache
           external/vcpkg/downloads
-        key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
+        key: vcpkg-downloads-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
 
     # The merged Release build always provisions CEF (OrionCefSetup); cache
     # the distribution + libcef_dll_wrapper so a Spotify-CDN outage or
@@ -221,6 +220,14 @@ jobs:
         key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
         restore-keys: |
           vcpkg-${{ runner.os }}-x64-
+
+    - name: Restore vcpkg download bootstrap cache
+      uses: actions/cache/restore@v4
+      with:
+        path: external/vcpkg/downloads
+        key: vcpkg-downloads-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
+        restore-keys: |
+          vcpkg-downloads-${{ runner.os }}-x64-
 
     - name: Fetch WebKit source
       shell: cmd
