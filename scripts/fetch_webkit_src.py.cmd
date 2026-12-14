@@ -46,6 +46,31 @@ def apply_windows_source_compatibility_patch(source: Path) -> None:
         raise FileNotFoundError(f"Expected WebKit source file is missing: {target}")
 
     source_text = target.read_text(encoding="utf-8")
+
+    # The generic ContentRuleListStore constructor references defaultStorePath(),
+    # but upstream only supplies that implementation for Cocoa and GLib ports.
+    # Windows has neither backend. Match the GTK/WPE dummy implementation so
+    # the Windows WebKit2.dll link has a definition; Orion uses explicit paths.
+    default_store_anchor = """ContentRuleListStore::ContentRuleListStore()
+    : ContentRuleListStore(defaultStorePath())
+{
+}"""
+    default_store_impl = """#if OS(WINDOWS)
+WTF::String ContentRuleListStore::defaultStorePath()
+{
+    ASSERT_NOT_REACHED();
+    return { };
+}
+#endif
+
+"""
+    if default_store_impl.strip() not in source_text:
+        if source_text.count(default_store_anchor) != 1:
+            raise new Error("APIContentRuleListStore.cpp no longer matches the expected Windows defaultStorePath insertion point; refusing to patch.")
+        source_text = source_text.replace(default_store_anchor, default_store_impl + default_store_anchor, 1)
+        print("Added the missing Windows ContentRuleListStore::defaultStorePath implementation")
+    else:
+        print("Verified Windows ContentRuleListStore::defaultStorePath implementation is already applied")
     if patched in source_text:
         print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
         return
