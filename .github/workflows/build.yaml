@@ -13,7 +13,6 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   VS_TARGETPATH: "/c/Program Files/Microsoft Visual Studio/18/Enterprise"
@@ -28,9 +27,6 @@ jobs:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
-      with:
-        app-id: ${{ vars.KAGI_CI_READ_APP_ID }}
-        private-key: ${{ secrets.KAGI_CI_READ_PRIVATE_KEY }}
 
     - name: Install vcpkg packages (cached only)
       id: vcpkg
@@ -86,9 +82,6 @@ jobs:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
-      with:
-        app-id: ${{ vars.KAGI_CI_READ_APP_ID }}
-        private-key: ${{ secrets.KAGI_CI_READ_PRIVATE_KEY }}
 
     - name: Fetch WebKit source
       shell: cmd
