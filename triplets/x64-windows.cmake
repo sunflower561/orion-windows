@@ -17,7 +17,18 @@ set(VCPKG_PLATFORM_TOOLSET_VERSION "${ORION_MSVC_VERSION}")
 # Keep vcpkg's native compiler tracking enabled so each package ABI
 # includes the actual cl.exe compiler identity/bytes. The explicit pins below
 # are additional inputs, not substitutes for compiler tracking.
+set(_orion_clang_version_file "${CMAKE_CURRENT_LIST_DIR}/../external/vcpkg/downloads/orion-clang-version.txt")
+if(NOT EXISTS "${_orion_clang_version_file}")
+    message(FATAL_ERROR "Verified LLVM version identity is missing: ${_orion_clang_version_file}")
+endif()
+file(READ "${_orion_clang_version_file}" ORION_CLANG_VERSION)
+string(STRIP "${ORION_CLANG_VERSION}" ORION_CLANG_VERSION)
+if(ORION_CLANG_VERSION VERSION_LESS "22.0.0")
+    message(FATAL_ERROR "WebKit requires Clang 22 or newer; found ${ORION_CLANG_VERSION}")
+endif()
+
 set(VCPKG_HASH_ADDITIONAL_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION"
     "${CMAKE_CURRENT_LIST_DIR}/../vcpkg-tools.json"
+    "${_orion_clang_version_file}"
 )
