@@ -5,7 +5,7 @@ call "%~dp0scripts\ensure_vcpkg.bat" || exit /b 1
 
 call "%~dp0vsenv.bat" || exit /b 1
 
-rem Use a local binary cache by default; CI may override this with an Actions cache path.
+rem Use a local binary cache by default; CI may override this with a remote ABI-aware provider.
 if not defined VCPKG_DEFAULT_BINARY_CACHE set "VCPKG_DEFAULT_BINARY_CACHE=%~dp0external\vcpkg\binary_cache"
 if not exist "%VCPKG_DEFAULT_BINARY_CACHE%" mkdir "%VCPKG_DEFAULT_BINARY_CACHE%"
 
