@@ -1,4 +1,5 @@
 name: Configure vcpkg GitHub Packages binary cache
+description: Configure authenticated access to the repository-owned NuGet binary cache.
 
 runs:
   using: composite
@@ -7,8 +8,8 @@ runs:
       shell: pwsh
       env:
         FEED_URL: https://nuget.pkg.github.com/sunflower561/index.json
-        FEED_USERNAME: \${{ github.actor }}
-        FEED_TOKEN: \${{ github.token }}
+        FEED_USERNAME: ${{ github.actor }}
+        FEED_TOKEN: ${{ github.token }}
       run: |
         $ErrorActionPreference = "Stop"
         $vcpkgOutput = & "$env:GITHUB_WORKSPACE\vcpkg.cmd" fetch nuget
