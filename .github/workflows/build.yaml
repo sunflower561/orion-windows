@@ -75,7 +75,7 @@ jobs:
     needs: build
     if: needs.build.outputs.vcpkg-cache-miss == 'true'
     runs-on: windows-2025-vs2026
-    timeout-minutes: 105
+    timeout-minutes: 360
 
     steps:
     - run: git config --global core.autocrlf false
