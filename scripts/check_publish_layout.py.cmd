@@ -22,23 +22,35 @@ def main() -> int:
         "Orion.exe",
         "OrionBackend.dll",
         "engines/webkit/OrionEngineWK.dll",
+        "engines/webkit/JavaScriptCore.dll",
+        "engines/webkit/WebCore.dll",
         "engines/webkit/WebKit2.dll",
         "engines/webkit/WebKitWebProcess.exe",
+        "engines/webkit/WebKitNetworkProcess.exe",
+        "engines/webkit/WebKitGPUProcess.exe",
         "engines/webkit/MiniBrowserInjectedBundle.dll",
         "engines/webkit/libEGL.dll",
+        "engines/webkit/libGLESv2.dll",
         "engines/webkit/WebKit.resources",
         "engines/blink/OrionEngineB.dll",
         "engines/blink/libcef.dll",
         "engines/blink/chrome_elf.dll",
+        "engines/blink/d3dcompiler_47.dll",
         "engines/blink/icudtl.dat",
         "engines/blink/libEGL.dll",
+        "engines/blink/libGLESv2.dll",
+        "engines/blink/chrome_100_percent.pak",
+        "engines/blink/chrome_200_percent.pak",
+        "engines/blink/resources.pak",
         "engines/blink/locales",
     ]:
         if not (root / rel).exists():
             errors.append(f"missing: {rel}")
 
     for name in [
-        "WebKit2.dll", "libcef.dll", "libEGL.dll", "libGLESv2.dll",
+        "WebKit2.dll", "JavaScriptCore.dll", "WebCore.dll", "libcef.dll",
+        "libEGL.dll", "libGLESv2.dll", "WebKitWebProcess.exe",
+        "WebKitNetworkProcess.exe", "WebKitGPUProcess.exe",
         "OrionBackendWK.dll", "OrionBackendB.dll", "OrionWK.exe", "OrionB.exe",
     ]:
         if (root / name).exists():
