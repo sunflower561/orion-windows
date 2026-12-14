@@ -1,35 +1,28 @@
-# --- Source acquisition ---
-# Public-source WebKit fetching is not implemented yet. The build wrapper
-# checks for a pre-provisioned archive and fails clearly when it is
-# absent. It must never depend on Kagi's private GCS bucket or credentials.
+# --- Public source acquisition ---
+# fetch_webkit_src.py.cmd checks out this exact upstream Git commit and
+# verifies HEAD before vcpkg starts. Git object IDs provide the source pin;
+# no private Kagi archive or credential is used.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
-
-set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.zst")
-set(WEBKIT_ARCHIVE_SHA256_FILE "${WEBKIT_ARCHIVE}.sha256")
-if(NOT EXISTS "${WEBKIT_ARCHIVE}" OR NOT EXISTS "${WEBKIT_ARCHIVE_SHA256_FILE}")
+set(WEBKIT_SOURCE_DIR "${DOWNLOADS}/webkit-src-${WEBKIT_REF}")
+if(NOT IS_DIRECTORY "${WEBKIT_SOURCE_DIR}/.git")
     message(FATAL_ERROR
-        "No public WebKit source archive and SHA-256 sidecar for ${WEBKIT_REF}.\n"
-        "Public source acquisition and Orion compatibility patches are not "
-        "implemented yet; private Kagi GCS archives are not supported.")
+        "Verified public WebKit checkout is missing: ${WEBKIT_SOURCE_DIR}.\n"
+        "Run scripts/fetch_webkit_src.py.cmd before installing this port.")
 endif()
 
-file(STRINGS "${WEBKIT_ARCHIVE_SHA256_FILE}" WEBKIT_ARCHIVE_SHA256 LIMIT_COUNT 1)
-string(REGEX MATCH "^[0-9A-Fa-f]+" WEBKIT_ARCHIVE_SHA256 "${WEBKIT_ARCHIVE_SHA256}")
-string(LENGTH "${WEBKIT_ARCHIVE_SHA256}" WEBKIT_ARCHIVE_SHA256_LENGTH)
-if(NOT WEBKIT_ARCHIVE_SHA256_LENGTH EQUAL 64)
-    message(FATAL_ERROR "Invalid SHA-256 sidecar: ${WEBKIT_ARCHIVE_SHA256_FILE}")
-endif()
-file(SHA256 "${WEBKIT_ARCHIVE}" WEBKIT_ACTUAL_SHA256)
-string(TOLOWER "${WEBKIT_ARCHIVE_SHA256}" WEBKIT_ARCHIVE_SHA256)
-if(NOT WEBKIT_ACTUAL_SHA256 STREQUAL WEBKIT_ARCHIVE_SHA256)
-    message(FATAL_ERROR "WebKit source archive SHA-256 mismatch for ${WEBKIT_ARCHIVE}")
-endif()
-
-vcpkg_extract_source_archive(SOURCE_PATH
-    ARCHIVE "${WEBKIT_ARCHIVE}"
-    SOURCE_BASE "${WEBKIT_REF}"
+execute_process(
+    COMMAND git -C "${WEBKIT_SOURCE_DIR}" rev-parse HEAD
+    OUTPUT_VARIABLE WEBKIT_ACTUAL_REF
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE WEBKIT_GIT_RESULT
 )
+if(NOT WEBKIT_GIT_RESULT EQUAL 0 OR NOT WEBKIT_ACTUAL_REF STREQUAL WEBKIT_REF)
+    message(FATAL_ERROR
+        "Public WebKit checkout revision mismatch: expected ${WEBKIT_REF}, "
+        "got '${WEBKIT_ACTUAL_REF}'.")
+endif()
+set(SOURCE_PATH "${WEBKIT_SOURCE_DIR}")
 
 # WebKit requires Perl during the build (code generation scripts)
 vcpkg_find_acquire_program(PERL)
