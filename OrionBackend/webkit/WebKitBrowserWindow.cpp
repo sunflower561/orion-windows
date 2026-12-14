@@ -738,8 +738,13 @@ void WebKitBrowserWindow::closeInspector()
 
 void WebKitBrowserWindow::setUseDarkAppearance(bool useDarkAppearance)
 {
-    WKViewSetUseDarkAppearance(m_view.get(), useDarkAppearance);
+    // WKViewSetUseDarkAppearance is a Kagi-only extension and is not part of
+    // the public WebKit Windows C API. The pinned public WebKit exposes the
+    // equivalent page-level test hook in WKPagePrivate.h instead.
+    WKPageSetUseDarkAppearanceForTesting(WKViewGetPage(m_view.get()), useDarkAppearance);
 #if ORION_HAS_WK_INSPECTOR_WIN
+    // Keep the optional inspector extension isolated to builds that provide
+    // WKInspectorWin.h; public WebKit does not ship this extension.
     WKInspectorSetUseDarkAppearance(WKPageGetInspector(WKViewGetPage(m_view.get())), useDarkAppearance);
 #endif
 }
