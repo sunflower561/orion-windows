@@ -216,8 +216,28 @@ def write_version_file(kind: str, value: str):
 # ══════════════════════════════════════════════════════════════════════════════
 
 def fetch_cef_index():
-    with urllib.request.urlopen(INDEX_URL) as resp:
+    with urllib.request.urlopen(INDEX_URL, timeout=45) as resp:
         return json.loads(resp.read())
+
+
+def _official_version_for_channel(channel: str) -> str | None:
+    """Return the newest indexed Windows x64 version with a usable standard archive."""
+    requested = "stable" if channel in ("latest", "stable") else channel
+    data = fetch_cef_index()
+    versions = data.get(CEF_PLATFORM, {}).get("versions", [])
+    for item in versions:
+        if item.get("channel") != requested:
+            continue
+        standard = next(
+            (entry for entry in item.get("files", [])
+             if entry.get("type") == "standard"
+             and entry.get("name") and entry.get("sha1")),
+            None,
+        )
+        version = item.get("cef_version")
+        if standard and version:
+            return version
+    return None
 
 
 def cmd_switch_official(arg: str | None):
@@ -235,13 +255,10 @@ def cmd_switch_official(arg: str | None):
         version = arg
     else:
         # Channel name (stable, beta, etc.).
-        version = None
-        for v in versions:
-            if v["channel"] == arg:
-                version = v["cef_version"]
-                break
+        version = _official_version_for_channel(arg)
         if not version:
-            print(f"ERROR: No '{arg}' builds found.")
+            requested = "stable" if arg in ("latest", "stable") else arg
+            print(f"ERROR: No usable '{requested}' Windows x64 standard CEF build found.")
             sys.exit(1)
 
     print(f"Selected: CEF {version}")
@@ -353,12 +370,7 @@ def cmd_setup():
         print("CEF_VERSION is missing; resolving the latest official stable CEF...")
         try:
             data = fetch_cef_index()
-            versions = data[CEF_PLATFORM]["versions"]
-            version = next(
-                (item["cef_version"] for item in versions
-                 if item.get("channel") == "stable"),
-                None,
-            )
+            version = _official_version_for_channel("stable")
         except Exception as exc:
             print(f"ERROR: Unable to resolve official stable CEF: {exc}")
             sys.exit(1)
