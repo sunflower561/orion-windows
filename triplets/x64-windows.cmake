@@ -14,11 +14,9 @@ file(READ "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION" ORION_MSVC_VERSION)
 string(STRIP "${ORION_MSVC_VERSION}" ORION_MSVC_VERSION)
 set(VCPKG_PLATFORM_TOOLSET_VERSION "${ORION_MSVC_VERSION}")
 
-# vcpkg's compiler tracking hashes the cl.exe bytes, and a VS update might
-# replace them inside the pinned toolset directory without renaming it (the
-# toolset's "servicing version", Auxiliary\Microsoft.VC.ServicingVersion*.props).
-# Hash the pin instead, so ABI hashes change only on MSVC_VERSION bumps.
-set(VCPKG_DISABLE_COMPILER_TRACKING ON)
+# Keep vcpkg's native compiler tracking enabled so each package ABI
+# includes the actual cl.exe compiler identity/bytes. The explicit pins below
+# are additional inputs, not substitutes for compiler tracking.
 set(VCPKG_HASH_ADDITIONAL_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION"
     "${CMAKE_CURRENT_LIST_DIR}/../vcpkg-tools.json"
