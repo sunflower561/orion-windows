@@ -132,14 +132,15 @@ std::string escapeHtmlText(const std::string& text)
     return escaped;
 }
 
-void sendErrorPage(WKURLSchemeTaskRef task, int status, const std::string& reason)
+void sendErrorPage(WKURLSchemeTaskRef task, int status, const std::string& reason,
+    const WebExtensionHttpHeaders& headers)
 {
     const std::string message = reason.empty() ? "Extension request failed." : reason;
     const std::string body =
         "<!DOCTYPE html><html><body><h1>" + std::to_string(status) + "</h1><p>"
         + escapeHtmlText(message)
         + "</p></body></html>";
-    sendResponse(task, status, reason, "text/html", {}, body);
+    sendResponse(task, status, reason, "text/html", headers, body);
 }
 
 // Translates the core's response onto the WebKit task.
@@ -153,10 +154,10 @@ void completeTask(WKURLSchemeTaskRef task, const std::string& path, const WebExt
             response.headers, response.body);
         return;
     case WebExtensionRequestStatus::forbidden:
-        sendErrorPage(task, 403, response.reason_phrase);
+        sendErrorPage(task, 403, response.reason_phrase, response.headers);
         return;
     case WebExtensionRequestStatus::not_found:
-        sendErrorPage(task, 404, response.reason_phrase);
+        sendErrorPage(task, 404, response.reason_phrase, response.headers);
         return;
     case WebExtensionRequestStatus::failed:
         break;
@@ -164,7 +165,7 @@ void completeTask(WKURLSchemeTaskRef task, const std::string& path, const WebExt
     if (!response.error_message.empty())
         orion::log_warning("ExtensionScheme> request failed: %s", response.error_message.c_str());
     sendErrorPage(task, response.http_status_code >= 400 ? response.http_status_code : 500,
-        response.reason_phrase);
+        response.reason_phrase, response.headers);
 }
 
 void extensionSchemeStart(WKPageConfigurationRef, WKURLSchemeTaskRef task, const void*)
