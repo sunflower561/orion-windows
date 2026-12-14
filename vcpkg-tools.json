@@ -2,16 +2,6 @@
   "schema-version": 1,
   "tools": [
     {
-      "name": "clang-cl",
-      "os": "windows",
-      "arch": "amd64",
-      "version": "20.1.8",
-      "executable": "clang+llvm-20.1.8-x86_64-pc-windows-msvc/bin/clang-cl.exe",
-      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.8/clang%2Bllvm-20.1.8-x86_64-pc-windows-msvc.tar.xz",
-      "sha512": "38d68bf0e41073473ba6d28595f5f68c72797d0fb3027a790dc154657aa3d79b45f823b43cecd31362460c5978e027ffa77697d287fc1431ae7d28727894143d",
-      "archive": "clang+llvm-20.1.8-x86_64-pc-windows-msvc.tar.xz"
-    },
-    {
       "name": "python3",
       "os": "windows",
       "version": "3.14.3",
