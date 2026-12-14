@@ -12,186 +12,12 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
-
-env:
-  # vcpkg binary archives are stored by their native ABI in this repository's
-  # GitHub Packages NuGet feed. Pull requests restore only; trusted pushes write.
-  VCPKG_BINARY_SOURCES: >-
-    clear;nuget,https://nuget.pkg.github.com/sunflower561/index.json,${{ github.event_name == 'pull_request' && 'read' || 'readwrite' }}
-  VCPKG_NUGET_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
-  X_VCPKG_NUGET_ID_PREFIX: orion-windows-
 
 jobs:
-  build:
-    runs-on: windows-2025-vs2026
-    outputs:
-      vcpkg-cache-miss: ${{ steps.vcpkg.outputs.cache-miss }}
-
-    steps:
-    - run: git config --global core.autocrlf false
-    - uses: actions/checkout@v6
-    - uses: ./.github/actions/setup
-      id: setup
-    - uses: ./.github/actions/setup-vcpkg-cache
-
-    - name: Resolve official CEF version
-      id: cef-version
-      shell: pwsh
-      run: |
-        $uri = "https://cef-builds.spotifycdn.com/index.json"
-        $index = $null
-        for ($attempt = 1; $attempt -le 3; $attempt++) {
-          try {
-            $index = Invoke-RestMethod -Uri $uri -TimeoutSec 45
-            break
-          } catch {
-            if ($attempt -eq 3) { throw "Unable to resolve official CEF version after 3 attempts: $($_.Exception.Message)" }
-            Start-Sleep -Seconds (5 * $attempt)
-          }
-        }
-        $stable = $index.windows64.versions |
-          Where-Object {
-            $_.channel -eq "stable" -and
-            (@($_.files | Where-Object { $_.type -eq "standard" }).Count -gt 0)
-          } |
-          Select-Object -First 1
-        if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
-          throw "Spotify CEF index has no stable Windows x64 standard distribution."
-        }
-        $standard = $stable.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
-        if ([string]::IsNullOrWhiteSpace([string]$standard.name) -or
-            [string]::IsNullOrWhiteSpace([string]$standard.sha1)) {
-          throw "Spotify CEF index has incomplete standard archive metadata."
-        }
-        $version = [string]$stable.cef_version
-        Write-Host "Selected official CEF archive: $($standard.name)"
-        New-Item -ItemType Directory -Force vendor | Out-Null
-        $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
-        [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
-        "value=$version" >> $env:GITHUB_OUTPUT
-        Write-Host "Pinned official Windows x64 CEF version: $version"
-
-    - name: Restore vcpkg download cache
-      uses: actions/cache/restore@v6.1.0
-      with:
-        path: |
-          external/vcpkg/downloads
-        key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
-        restore-keys: |
-          vcpkg-${{ runner.os }}-x64-
-
-    - name: Install vcpkg packages (cached only)
-      id: vcpkg
-      shell: bash
-      run: |
-        if ! ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock; then
-          echo "cache-miss=true" >> "$GITHUB_OUTPUT"
-        fi
-
-    # The merged Release build always provisions CEF (OrionCefSetup); cache
-    # the distribution + libcef_dll_wrapper so a Spotify-CDN outage or
-    # throttle can't fail the run and every push doesn't pay the download.
-    # cef.py.cmd self-gates on the restored tree and becomes a no-op on hit.
-    - name: Cache CEF
-      if: steps.vcpkg.outputs.cache-miss != 'true'
-      uses: actions/cache@v6.1.0
-      with:
-        path: vendor/cef
-        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd') }}-msvc-${{ steps.setup.outputs.msvc-version }}
-
-    - name: Provision and verify CEF
-      if: steps.vcpkg.outputs.cache-miss != 'true'
-      shell: cmd
-      run: bin\uv.exe run python cef.py.cmd setup
-
-    - name: Configure core module
-      if: steps.vcpkg.outputs.cache-miss != 'true'
-      shell: cmd
-      run: call ci\update_core_module.cmd
-
-    - name: Build
-      id: build
-      if: steps.vcpkg.outputs.cache-miss != 'true'
-      shell: cmd
-      run: call ci\build_release.cmd
-    - name: Verify installed CEF version
-      if: steps.build.outcome == 'success'
-      shell: pwsh
-      env:
-        EXPECTED_CEF_VERSION: ${{ steps.cef-version.outputs.value }}
-      run: |
-        $expected = "official:$env:EXPECTED_CEF_VERSION"
-        $installedFile = "vendor/cef/INSTALLED_CEF_VERSION"
-        if (!(Test-Path $installedFile)) { throw "CEF setup did not write $installedFile" }
-        $actual = (Get-Content $installedFile -Raw).Trim()
-        if ($actual -cne $expected) { throw "CEF version mismatch: expected '$expected', installed '$actual'" }
-        Write-Host "Verified installed CEF version: $actual"
-
-    - name: Test
-      if: steps.vcpkg.outputs.cache-miss != 'true'
-      shell: cmd
-      run: call ci\unittest.cmd
-
-    - name: Test results
-      if: always() && steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      shell: pwsh
-      run: ./ci/test_results.ps1 >> $env:GITHUB_STEP_SUMMARY
-
-    - name: dotnet format
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      run: dotnet format --verify-no-changes --verbosity diagnostic
-
-    - name: Package portable build
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      shell: cmd
-      run: call publish.bat
-
-    - name: Upload portable ZIP
-      if: success() && steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      uses: actions/upload-artifact@v6
-      with:
-        name: Orion-Windows-x64-portable
-        path: publish/*.zip
-        if-no-files-found: error
-        compression-level: 0
-    - name: Read Orion version
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      id: orion-version
-      shell: pwsh
-      run: |
-        $version = (Get-Content VERSION -Raw).Trim()
-        if ([string]::IsNullOrWhiteSpace($version)) { throw "VERSION is empty" }
-        "value=$version" >> $env:GITHUB_OUTPUT
-
-    - name: Build Windows x64 installer
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
-      with:
-        path: scripts/orion-installer.iss
-        options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
-
-    - name: Verify installer executable
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      shell: pwsh
-      run: |
-        $installer = "publish/Orion-Windows-x64-Setup.exe"
-        if (!(Test-Path $installer)) { throw "Installer was not generated: $installer" }
-        if ((Get-Item $installer).Length -lt 1MB) { throw "Installer is unexpectedly small" }
-        Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
-
-    - name: Upload Windows x64 installer
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
-      uses: actions/upload-artifact@v6
-      with:
-        name: Orion-Windows-x64-installer
-        path: publish/Orion-Windows-x64-Setup.exe
-        if-no-files-found: error
-        compression-level: 0
-
-  build-wk-from-source:
-    needs: build
-    if: needs.build.outputs.vcpkg-cache-miss == 'true'
+  # WebKit has its own build job. Its clang-cl/vcpkg toolchain and long native
+  # compile do not share a process environment with the Orion application job.
+  build-webkit:
+    name: Build WebKit and vcpkg dependencies
     runs-on: windows-2025-vs2026
     timeout-minutes: 360
 
@@ -200,9 +26,83 @@ jobs:
     - uses: actions/checkout@v6
     - uses: ./.github/actions/setup
       id: setup
-    - uses: ./.github/actions/setup-vcpkg-cache
 
-    - name: Resolve official CEF version
+    - name: Restore vcpkg download cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/downloads
+        key: vcpkg-downloads-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        restore-keys: |
+          vcpkg-downloads-${{ runner.os }}-
+
+    - name: Restore vcpkg ABI binary cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/binary_cache
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+
+    - name: Fetch and verify WebKit source
+      shell: cmd
+      run: call scripts\fetch_webkit_src.py.cmd
+
+    - name: Build WebKit and all declared vcpkg dependencies
+      shell: bash
+      run: |
+        ./vcpkg.cmd install --x-wait-for-lock &
+        VCPKG_PID=$!
+        logs=external/vcpkg/buildtrees/webkit-win
+        tail -F --pid=$VCPKG_PID \
+            "$logs/config-x64-windows-out.log" \
+            "$logs/build-x64-windows-rel-out.log" &
+        TAIL_PID=$!
+        wait $VCPKG_PID
+        VCPKG_STATUS=$?
+        kill $TAIL_PID 2>/dev/null || true
+        wait $TAIL_PID 2>/dev/null || true
+        exit $VCPKG_STATUS
+
+    - name: Save vcpkg download cache
+      if: success()
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: external/vcpkg/downloads
+        key: vcpkg-downloads-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+
+    - name: Save vcpkg ABI binary cache
+      if: success()
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: external/vcpkg/binary_cache
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+
+  build-orion:
+    name: Build and package Orion against prebuilt WebKit
+    needs: build-webkit
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 240
+
+    steps:
+    - run: git config --global core.autocrlf false
+    - uses: actions/checkout@v6
+    - uses: ./.github/actions/setup
+      id: setup
+
+    - name: Restore vcpkg ABI binary cache from WebKit job
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/binary_cache
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+
+    - name: Verify all vcpkg packages are available as ABI-matched binaries
+      shell: bash
+      run: |
+        ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock
+
+    - name: Fetch verified WebKit source metadata
+      shell: cmd
+      run: call scripts\fetch_webkit_src.py.cmd
+
+    - name: Resolve official CEF stable version
       id: cef-version
       shell: pwsh
       run: |
@@ -237,43 +137,7 @@ jobs:
         $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
         [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
         "value=$version" >> $env:GITHUB_OUTPUT
-        Write-Host "Pinned official Windows x64 CEF version: $version"
-
-    - name: Restore vcpkg download cache
-      uses: actions/cache/restore@v6.1.0
-      with:
-        path: |
-          external/vcpkg/downloads
-        key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
-        restore-keys: |
-          vcpkg-${{ runner.os }}-x64-
-
-    - name: Fetch WebKit source
-      shell: cmd
-      run: call scripts\fetch_webkit_src.py.cmd
-
-    - name: Install vcpkg packages
-      shell: bash
-      run: |
-        ./vcpkg.cmd install --x-wait-for-lock &
-        VCPKG_PID=$!
-        # vcpkg buffers port build output into buildtrees logs; tail them so
-        # webkit build progress is visible in the CI log. -F picks the files
-        # up when they appear; --pid ends the tail when vcpkg exits.
-        logs=external/vcpkg/buildtrees/webkit-win
-        tail -F --pid=$VCPKG_PID \
-            "$logs/config-x64-windows-out.log" \
-            "$logs/build-x64-windows-dbg-out.log" \
-            "$logs/build-x64-windows-rel-out.log" &
-        wait $VCPKG_PID
-
-    - name: Save vcpkg download cache
-      if: success()
-      uses: actions/cache/save@v6.1.0
-      with:
-        path: |
-          external/vcpkg/downloads
-        key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
+        Write-Host "Selected official stable Windows x64 CEF version: $version"
 
     - name: Cache CEF
       uses: actions/cache@v6.1.0
@@ -283,16 +147,17 @@ jobs:
 
     - name: Provision and verify CEF
       shell: cmd
-      run: bin\\uv.exe run python cef.py.cmd setup
+      run: bin\uv.exe run python cef.py.cmd setup
 
     - name: Configure core module
       shell: cmd
       run: call ci\update_core_module.cmd
 
-    - name: Build
+    - name: Build Orion
       id: build
       shell: cmd
       run: call ci\build_release.cmd
+
     - name: Verify installed CEF version
       if: steps.build.outcome == 'success'
       shell: pwsh
@@ -307,6 +172,7 @@ jobs:
         Write-Host "Verified installed CEF version: $actual"
 
     - name: Test
+      if: steps.build.outcome == 'success'
       shell: cmd
       run: call ci\unittest.cmd
 
@@ -332,6 +198,7 @@ jobs:
         path: publish/*.zip
         if-no-files-found: error
         compression-level: 0
+
     - name: Read Orion version
       if: steps.build.outcome == 'success'
       id: orion-version
