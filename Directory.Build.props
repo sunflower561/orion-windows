@@ -6,11 +6,11 @@
     <InformationalVersion>$(OrionVersion)</InformationalVersion>
   </PropertyGroup>
 
-  <!-- Pinned MSVC toolset version. All devs and CI build with this toolset, and
-       triplets/x64-windows.cmake hashes this file into every vcpkg ABI in place
-       of the compiler binary, so binary cache hits are shared across machines
-       and invalidated only by bumping it. The .vsconfig ensures this toolset is
-       installed. -->
+  <!-- MSVC_VERSION is resolved at CI setup from the newest stable MSVC
+       toolset installed in the selected Visual Studio stable channel. The
+       vcpkg triplet includes it as an additional ABI input while vcpkg's native
+       compiler tracking remains enabled. Local developers can use the same
+       mechanism by updating MSVC_VERSION to their selected installed toolset. -->
   <PropertyGroup>
     <VCToolsVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)MSVC_VERSION').Trim())</VCToolsVersion>
   </PropertyGroup>
