@@ -3,6 +3,13 @@
 # installed toolset.
 include("${CMAKE_CURRENT_LIST_DIR}/../external/vcpkg/triplets/x64-windows.cmake")
 
+# Orion's Windows CI builds and packages Release-Packaged only. Do not build
+# unused Debug variants of WebKit and its dependencies: Skia's Windows GN
+# Debug objects use _ITERATOR_DEBUG_LEVEL=0 while vcpkg WOFF2 Debug objects
+# use level 2, causing WebKit2.dll's final Debug link to fail. Release remains
+# a normal, fully optimized x64 build with matching dependency ABIs.
+set(VCPKG_BUILD_TYPE release)
+
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../MSVC_VERSION" ORION_MSVC_VERSION)
 string(STRIP "${ORION_MSVC_VERSION}" ORION_MSVC_VERSION)
 set(VCPKG_PLATFORM_TOOLSET_VERSION "${ORION_MSVC_VERSION}")
