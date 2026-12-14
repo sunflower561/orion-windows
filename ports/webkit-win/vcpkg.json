@@ -2,7 +2,7 @@
   "name": "webkit-win",
   "version-string": "0",
   "description": "WebKit browser engine (Orion Windows port)",
-  "homepage": "https://github.com/kagisearch/webkit",
+  "homepage": "https://github.com/WebKit/WebKit",
   "license": "LGPL-2.1-only",
   "supports": "windows & x64",
   "dependencies": [
