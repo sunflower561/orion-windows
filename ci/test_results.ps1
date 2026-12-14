@@ -25,3 +25,7 @@ if ($failed -gt 0) {
     }
 }
 $lines -join "`n"
+if ($outcome -ne 'Completed' -or $failed -gt 0) {
+  Write-Error "Unit tests did not complete successfully (outcome: $outcome, failed: $failed)."
+  exit 1
+}
