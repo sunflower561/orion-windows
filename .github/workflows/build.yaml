@@ -45,6 +45,15 @@ jobs:
           echo "cache-miss=true" >> "$GITHUB_OUTPUT"
         fi
 
+    - name: Save vcpkg downloads for the source-build job
+      if: always() && steps.vcpkg.outputs.cache-miss == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          external/vcpkg/binary_cache
+          external/vcpkg/downloads
+        key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
+
     # The merged Release build always provisions CEF (OrionCefSetup); cache
     # the distribution + libcef_dll_wrapper so a Spotify-CDN outage or
     # throttle can't fail the run and every push doesn't pay the download.
