@@ -2,53 +2,78 @@
 '''
 @echo off & cd %~dp0.. & bin\\uv.exe run python "%~dpf0" %* & exit /b ::'''
 
-# Public-source WebKit fetching is not implemented yet.  Never fall back to
-# Kagi's private GCS bucket: that would make a nominally public build depend
-# on private credentials and a non-public source archive.
+"""Fetch the exact public WebKit Git commit used by the Windows port.
 
-import hashlib
-import re
+Git verifies every fetched object against the pinned commit hash. No Kagi
+repository, private archive, GCS bucket, or credentials are consulted.
+"""
+
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
+REPOSITORY = "https://github.com/WebKit/WebKit.git"
 DOWNLOADS = Path("external/vcpkg/downloads")
+REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
+
+
+def run_git(*args: str, cwd: Path | None = None) -> str:
+    command = ["git", "-c", "core.autocrlf=false"]
+    if cwd is not None:
+        command += ["-C", str(cwd)]
+    command += list(args)
+    result = subprocess.run(
+        command, check=True, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    if result.stdout:
+        print(result.stdout, end="")
+    return result.stdout.strip()
 
 
 def main() -> int:
-    ref = Path("ports/webkit-win/WEBKIT_REF").read_text().strip()
-    name = f"webkit-src-{ref}.tar.zst"
-    archive = DOWNLOADS / name
-    checksum_file = Path(f"{archive}.sha256")
-    if archive.is_file() and checksum_file.is_file():
-        try:
-            fields = checksum_file.read_text(encoding="ascii").split()
-        except (OSError, UnicodeError) as error:
-            print(f"Cannot read SHA-256 sidecar {checksum_file}: {error}", file=sys.stderr)
-            return 1
-        if not fields:
-            print(f"Empty SHA-256 sidecar: {checksum_file}", file=sys.stderr)
-            return 1
-        expected = fields[0].lower()
-        if not re.fullmatch(r"[0-9a-f]{64}", expected):
-            print(f"Invalid SHA-256 sidecar: {checksum_file}", file=sys.stderr)
-            return 1
-        with archive.open("rb") as source:
-            actual = hashlib.file_digest(source, "sha256").hexdigest()
-        if actual != expected:
-            print(f"SHA-256 mismatch for {archive}", file=sys.stderr)
-            return 1
-        return 0
+    ref = REF_FILE.read_text(encoding="ascii").strip()
+    if len(ref) != 40 or any(ch not in "0123456789abcdef" for ch in ref):
+        print(f"Invalid pinned WebKit Git commit: {ref!r}", file=sys.stderr)
+        return 1
 
-    print(
-        "Public WebKit source acquisition is not configured.\n"
-        f"Expected source archive and SHA-256 sidecar: {archive}\n"
-        f"Pinned WebKit revision: {ref}\n"
-        "The previous Kagi GCS archive is private and will not be accessed. "
-        "A public WebKit revision, public archive URL, checksum, and "
-        "Orion compatibility patches must be added before this build can proceed.",
-        file=sys.stderr,
-    )
-    return 1
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    source = DOWNLOADS / f"webkit-src-{ref}"
+    if source.exists():
+        try:
+            actual = run_git("rev-parse", "HEAD", cwd=source)
+            if actual == ref:
+                print(f"Verified public WebKit checkout {ref}")
+                return 0
+        except (subprocess.CalledProcessError, OSError):
+            pass
+        # Only remove the exact generated checkout beneath vcpkg downloads.
+        if source.resolve().parent != DOWNLOADS.resolve():
+            print(f"Refusing to remove unexpected path: {source}", file=sys.stderr)
+            return 1
+        shutil.rmtree(source)
+
+    source.mkdir(parents=True)
+    try:
+        run_git("init", cwd=source)
+        run_git("remote", "add", "origin", REPOSITORY, cwd=source)
+        run_git("fetch", "--depth=1", "--no-tags", "origin", ref, cwd=source)
+        run_git("checkout", "--detach", "FETCH_HEAD", cwd=source)
+        actual = run_git("rev-parse", "HEAD", cwd=source)
+    except (subprocess.CalledProcessError, OSError) as error:
+        print(f"Public WebKit fetch failed: {error}", file=sys.stderr)
+        return 1
+
+    if actual != ref:
+        print(
+            f"WebKit commit verification failed: expected {ref}, got {actual}",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(f"Fetched and verified public WebKit commit {actual}")
+    return 0
 
 
 if __name__ == "__main__":
