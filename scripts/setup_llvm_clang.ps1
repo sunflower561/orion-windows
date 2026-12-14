@@ -17,6 +17,9 @@ if ($Resolve) {
         "User-Agent" = "Orion-Windows-LLVM-Resolver"
         "X-GitHub-Api-Version" = "2022-11-28"
     }
+    if (![string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+        $headers.Authorization = "Bearer $env:GITHUB_TOKEN"
+    }
     $release = $null
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
