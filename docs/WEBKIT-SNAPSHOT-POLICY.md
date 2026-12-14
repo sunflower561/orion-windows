@@ -30,9 +30,9 @@ snapshot; the chosen SHA is the definitive reproducibility identifier.
   their expected source context changes.
 - The WebKit overlay port version is synchronized to the exact upstream SHA,
   so vcpkg computes a distinct ABI for each WebKit source revision.
-- vcpkg's native compiler tracking remains enabled. The selected MSVC toolset
-  and vcpkg tool manifest are additional ABI inputs; the two Windows jobs must
-  report the same MSVC toolset before the Orion job proceeds.
+- vcpkg's native compiler tracking remains enabled. The selected MSVC toolset,
+  vcpkg tool manifest, and exact LLVM/Clang release are additional ABI inputs.
+  Both Windows jobs install and verify the same official stable LLVM release.
 - WebKit and its dependencies are built in a separate job. The Orion job restores
   only ABI-matched binary packages and uses `--only-binarycaching`; it cannot
   silently rebuild a different dependency set.
@@ -40,9 +40,14 @@ snapshot; the chosen SHA is the definitive reproducibility identifier.
   channel only. The exact installed version is checked, the official archive
   SHA-1 is verified, downloads are retried up to three times, and any channel,
   download, checksum, or setup mismatch fails closed.
+- LLVM is resolved from the official GitHub latest-stable release endpoint. The
+  Windows x64 MSI is verified against GitHub's published SHA-256 digest before
+  installation; missing or invalid digest metadata fails closed.
+- The exact LLVM version is written into the vcpkg ABI inputs, preventing
+  packages built with different clang-cl versions from sharing an ABI cache.
 - The portable ZIP and installer include `BUILD-METADATA.json`, recording the
-  WebKit SHA/cutoff, CEF version, MSVC toolset, source build commit, and Actions
-  run ID.
+  WebKit SHA/cutoff, CEF version, MSVC toolset, LLVM/Clang version, source build
+  commit, and Actions run ID.
 
 ## Activation note
 
