@@ -91,6 +91,12 @@ jobs:
   build-orion:
     name: Build and package Orion against prebuilt WebKit
     needs: build-webkit
+    env:
+      # Keep the exact same WebKit snapshot for every step, including MSBuild's
+      # automatic _FetchWebKitSource target later in the job.
+      ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
+      ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
+      ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
 
@@ -114,10 +120,6 @@ jobs:
 
     - name: Fetch the exact WebKit snapshot built by the WebKit job
       shell: cmd
-      env:
-        ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
-        ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
-        ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
       run: call scripts\fetch_webkit_src.py.cmd
 
     - name: Restore vcpkg ABI binary cache from WebKit job
