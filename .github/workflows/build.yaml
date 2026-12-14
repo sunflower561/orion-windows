@@ -68,7 +68,7 @@ jobs:
       run: call ci\unittest.cmd
 
     - name: Test results
-      if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
+      if: always() && steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
       shell: pwsh
       run: ./ci/test_results.ps1 >> $env:GITHUB_STEP_SUMMARY
 
