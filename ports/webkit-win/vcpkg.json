@@ -1,6 +1,6 @@
 {
   "name": "webkit-win",
-  "version-string": "0",
+  "version-string": "c0c58400b7472ace905c8069d786799ad476604f",
   "description": "WebKit browser engine (Orion Windows port)",
   "homepage": "https://github.com/WebKit/WebKit",
   "license": "LGPL-2.1-only",
