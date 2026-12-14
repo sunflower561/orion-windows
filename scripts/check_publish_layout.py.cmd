@@ -19,6 +19,7 @@ def main() -> int:
     errors = []
 
     for rel in [
+        "BUILD-METADATA.json",
         "Orion.exe",
         "OrionBackend.dll",
         "orion_net.dll",
