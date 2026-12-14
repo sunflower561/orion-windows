@@ -21,6 +21,7 @@ def main() -> int:
     for rel in [
         "Orion.exe",
         "OrionBackend.dll",
+        "orion_net.dll",
         "engines/webkit/OrionEngineWK.dll",
         "engines/webkit/JavaScriptCore.dll",
         "engines/webkit/WebCore.dll",
