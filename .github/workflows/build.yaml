@@ -112,6 +112,14 @@ jobs:
         }
         Write-Host "Both jobs use MSVC $env:ORION_MSVC_VERSION"
 
+    - name: Fetch the exact WebKit snapshot built by the WebKit job
+      shell: cmd
+      env:
+        ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
+        ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
+        ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
+      run: call scripts\fetch_webkit_src.py.cmd
+
     - name: Restore vcpkg ABI binary cache from WebKit job
       uses: actions/cache/restore@v6.1.0
       with:
@@ -124,14 +132,6 @@ jobs:
       shell: bash
       run: |
         ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock
-
-    - name: Fetch the exact WebKit snapshot built by the WebKit job
-      shell: cmd
-      env:
-        ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
-        ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
-        ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
-      run: call scripts\fetch_webkit_src.py.cmd
 
     - name: Resolve official CEF stable version
       id: cef-version
