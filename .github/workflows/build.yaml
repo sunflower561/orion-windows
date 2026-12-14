@@ -65,7 +65,7 @@ jobs:
         Write-Host "Pinned official Windows x64 CEF version: $version"
 
     - name: Restore vcpkg binary and download caches
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6.1.0
       with:
         path: |
           external/vcpkg/binary_cache
@@ -84,7 +84,7 @@ jobs:
 
     - name: Save vcpkg downloads for the source-build job
       if: always() && steps.vcpkg.outputs.cache-miss == 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6.1.0
       with:
         path: |
           external/vcpkg/downloads
@@ -96,7 +96,7 @@ jobs:
     # cef.py.cmd self-gates on the restored tree and becomes a no-op on hit.
     - name: Cache CEF
       if: steps.vcpkg.outputs.cache-miss != 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6.1.0
       with:
         path: vendor/cef
         key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd', 'MSVC_    - name: Provision and verify CEF
@@ -239,7 +239,7 @@ VERSION') }}
         Write-Host "Pinned official Windows x64 CEF version: $version"
 
     - name: Restore vcpkg binary and download caches
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6.1.0
       with:
         path: |
           external/vcpkg/binary_cache
@@ -249,7 +249,7 @@ VERSION') }}
           vcpkg-${{ runner.os }}-x64-
 
     - name: Restore vcpkg download bootstrap cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/downloads
         key: vcpkg-downloads-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
@@ -277,7 +277,7 @@ VERSION') }}
 
     - name: Save vcpkg binary and download caches
       if: success()
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6.1.0
       with:
         path: |
           external/vcpkg/binary_cache
@@ -285,7 +285,7 @@ VERSION') }}
         key: vcpkg-${{ runner.os }}-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**', 'MSVC_VERSION') }}
 
     - name: Cache CEF
-      uses: actions/cache@v4
+      uses: actions/cache@v6.1.0
       with:
         path: vendor/cef
         key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd', 'MSVC_VERSION') }}
