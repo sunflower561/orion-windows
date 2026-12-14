@@ -36,6 +36,29 @@ def run_git(*args: str, cwd: Path | None = None) -> str:
     return result.stdout.strip()
 
 
+def apply_windows_source_compatibility_patch(source: Path) -> None:
+    """Make Latin-1 WebKit string bytes explicit for NetworkCache::Data."""
+    target = source / "Source/WebKit/UIProcess/API/APIContentRuleListStore.cpp"
+    original = "writeToFile(WebKit::NetworkCache::Data(sourceJSON.span8()));"
+    patched = "writeToFile(WebKit::NetworkCache::Data(asByteSpan(sourceJSON.span8())));"
+
+    if not target.is_file():
+        raise FileNotFoundError(f"Expected WebKit source file is missing: {target}")
+
+    source_text = target.read_text(encoding="utf-8")
+    if patched in source_text:
+        print("Verified WebKit Latin-1 NetworkCache compatibility patch is already applied")
+        return
+    if source_text.count(original) != 1:
+        raise RuntimeError(
+            "WebKit source no longer matches the expected NetworkCache::Data call; "
+            "refusing to apply an unverified compatibility patch."
+        )
+
+    target.write_text(source_text.replace(original, patched, 1), encoding="utf-8", newline="\n")
+    print("Applied explicit byte-span conversion for WebKit NetworkCache::Data")
+
+
 def main() -> int:
     ref = REF_FILE.read_text(encoding="ascii").strip()
     if len(ref) != 40 or any(ch not in "0123456789abcdef" for ch in ref):
@@ -49,6 +72,7 @@ def main() -> int:
         try:
             actual = run_git("rev-parse", "HEAD", cwd=source)
             if actual == ref:
+                apply_windows_source_compatibility_patch(source)
                 verified_stamp.write_text(ref + "\n", encoding="ascii")
                 print(f"Verified public WebKit checkout {ref}")
                 return 0
@@ -79,6 +103,15 @@ def main() -> int:
             f"WebKit commit verification failed: expected {ref}, got {actual}",
             file=sys.stderr,
         )
+        return 1
+
+    # Apply a narrowly scoped Windows compatibility fix after verifying the
+    # upstream commit. The patch is idempotent and fails closed if upstream
+    # changes the expected source statement.
+    try:
+        apply_windows_source_compatibility_patch(source)
+    except (OSError, RuntimeError) as error:
+        print(f"WebKit Windows compatibility patch failed: {error}", file=sys.stderr)
         return 1
 
     # Pass the independently verified object ID to CMake. vcpkg can run Git
