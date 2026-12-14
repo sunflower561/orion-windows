@@ -39,7 +39,9 @@ jobs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        restore-keys: |
+          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
     - name: Fetch and verify WebKit source
       shell: cmd
@@ -73,7 +75,7 @@ jobs:
       uses: actions/cache/save@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
 
   build-orion:
     name: Build and package Orion against prebuilt WebKit
@@ -91,7 +93,9 @@ jobs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**', 'triplets/**') }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        restore-keys: |
+          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
     - name: Verify all vcpkg packages are available as ABI-matched binaries
       shell: bash
