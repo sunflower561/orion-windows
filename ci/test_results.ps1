@@ -1,6 +1,9 @@
-$trx = Get-ChildItem UnitTest/TestResults/*.trx |
+$trx = Get-ChildItem UnitTest/TestResults/*.trx -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $trx) { Write-Warning "No TRX file found"; exit 0 }
+if (-not $trx) {
+  Write-Error "No TRX test report found in UnitTest/TestResults. Refusing to report a successful test run without results."
+  exit 1
+}
 [xml]$xml = Get-Content $trx
 $c = $xml.TestRun.ResultSummary.Counters
 $total = [int]$c.total; $passed = [int]$c.passed
