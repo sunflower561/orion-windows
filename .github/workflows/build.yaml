@@ -26,6 +26,9 @@ jobs:
       webkit-cutoff-utc: ${{ steps.webkit-snapshot.outputs.cutoff_utc }}
       webkit-committer-date: ${{ steps.webkit-snapshot.outputs.committer_date }}
       msvc-version: ${{ steps.setup.outputs.msvc-version }}
+      llvm-version: ${{ steps.llvm-release.outputs.version }}
+      llvm-url: ${{ steps.llvm-release.outputs.url }}
+      llvm-sha256: ${{ steps.llvm-release.outputs.sha256 }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 360
 
@@ -42,21 +45,34 @@ jobs:
         GITHUB_TOKEN: ${{ github.token }}
       run: call scripts\fetch_webkit_src.py.cmd
 
+    - name: Resolve latest official stable LLVM release
+      id: llvm-release
+      shell: pwsh
+      run: ./scripts/setup_llvm_clang.ps1 -Resolve
+
     - name: Restore vcpkg download cache
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        key: vcpkg-downloads-${{ runner.os }}-llvm-${{ steps.llvm-release.outputs.version }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
         restore-keys: |
-          vcpkg-downloads-${{ runner.os }}-
+          vcpkg-downloads-${{ runner.os }}-llvm-
+
+    - name: Install and verify official LLVM clang-cl
+      shell: pwsh
+      env:
+        ORION_LLVM_VERSION: ${{ steps.llvm-release.outputs.version }}
+        ORION_LLVM_URL: ${{ steps.llvm-release.outputs.url }}
+        ORION_LLVM_SHA256: ${{ steps.llvm-release.outputs.sha256 }}
+      run: ./scripts/setup_llvm_clang.ps1
 
     - name: Restore vcpkg ABI binary cache
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ steps.llvm-release.outputs.version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
         restore-keys: |
-          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
+          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ steps.llvm-release.outputs.version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
     - name: Build WebKit and all declared vcpkg dependencies
       shell: bash
@@ -79,14 +95,14 @@ jobs:
       uses: actions/cache/save@v6.1.0
       with:
         path: external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        key: vcpkg-downloads-${{ runner.os }}-llvm-${{ steps.llvm-release.outputs.version }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
 
     - name: Save vcpkg ABI binary cache
       if: success()
       uses: actions/cache/save@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ steps.llvm-release.outputs.version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
 
   build-orion:
     name: Build and package Orion against prebuilt WebKit
@@ -97,6 +113,9 @@ jobs:
       ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
       ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
       ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
+      ORION_LLVM_VERSION: ${{ needs.build-webkit.outputs.llvm-version }}
+      ORION_LLVM_URL: ${{ needs.build-webkit.outputs.llvm-url }}
+      ORION_LLVM_SHA256: ${{ needs.build-webkit.outputs.llvm-sha256 }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
 
@@ -118,6 +137,18 @@ jobs:
         }
         Write-Host "Both jobs use MSVC $env:ORION_MSVC_VERSION"
 
+    - name: Restore vcpkg downloads including the exact LLVM toolchain
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/downloads
+        key: vcpkg-downloads-${{ runner.os }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-webkit-${{ needs.build-webkit.outputs.webkit-ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        restore-keys: |
+          vcpkg-downloads-${{ runner.os }}-llvm-
+
+    - name: Install and verify the exact LLVM version used by WebKit
+      shell: pwsh
+      run: ./scripts/setup_llvm_clang.ps1
+
     - name: Fetch the exact WebKit snapshot built by the WebKit job
       shell: cmd
       run: call scripts\fetch_webkit_src.py.cmd
@@ -126,9 +157,9 @@ jobs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/binary_cache
-        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
         restore-keys: |
-          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
+          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
     - name: Verify all vcpkg packages are available as ABI-matched binaries
       shell: bash
@@ -211,7 +242,7 @@ jobs:
         $snapshot = Get-Content vendor/webkit-snapshot.json -Raw | ConvertFrom-Json
         $cef = (Get-Content vendor/cef/INSTALLED_CEF_VERSION -Raw).Trim()
         $msvc = (Get-Content MSVC_VERSION -Raw).Trim()
-        if ($cef -notmatch '^official:' -or [string]::IsNullOrWhiteSpace($snapshot.commit)) {
+        if ($cef -notmatch '^official:' -or [string]::IsNullOrWhiteSpace($snapshot.commit) -or [string]::IsNullOrWhiteSpace($env:ORION_CLANG_VERSION)) {
           throw "Build provenance is incomplete: WebKit='$($snapshot.commit)' CEF='$cef'"
         }
         $metadata = [ordered]@{
@@ -219,6 +250,7 @@ jobs:
           webkit = $snapshot
           cef = $cef
           msvc_toolset = $msvc
+          llvm_clang = $env:ORION_CLANG_VERSION
           build_commit = "${{ github.sha }}"
           build_run = "${{ github.run_id }}"
         }
@@ -228,6 +260,7 @@ jobs:
         Add-Content $env:GITHUB_STEP_SUMMARY "- WebKit cutoff: $($snapshot.cutoff_beijing)"
         Add-Content $env:GITHUB_STEP_SUMMARY "- CEF: $cef"
         Add-Content $env:GITHUB_STEP_SUMMARY "- MSVC: $msvc"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- LLVM/Clang: $env:ORION_CLANG_VERSION"
 
     - name: Test
       if: steps.build.outcome == 'success'
