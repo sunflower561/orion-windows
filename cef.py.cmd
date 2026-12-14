@@ -247,8 +247,6 @@ def cmd_switch_official(arg: str | None):
         return
 
     print(f"Resolving '{arg}'...")
-    data = fetch_cef_index()
-    versions = data[CEF_PLATFORM]["versions"]
 
     if "+" in arg:
         # Specific version string.
