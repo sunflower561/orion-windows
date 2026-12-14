@@ -19,16 +19,20 @@ REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
 
 
 def run_git(*args: str, cwd: Path | None = None) -> str:
-    command = ["git", "-c", "core.autocrlf=false"]
+    command = ["git", "-c", "core.autocrlf=false", "-c", "core.longpaths=true"]
     if cwd is not None:
         command += ["-C", str(cwd)]
     command += list(args)
     result = subprocess.run(
-        command, check=True, text=True, stdout=subprocess.PIPE,
+        command, check=False, text=True, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     if result.stdout:
         print(result.stdout, end="")
+    if result.returncode:
+        raise subprocess.CalledProcessError(
+            result.returncode, command, output=result.stdout
+        )
     return result.stdout.strip()
 
 
