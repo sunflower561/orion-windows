@@ -24,6 +24,7 @@ jobs:
     outputs:
       webkit-ref: ${{ steps.webkit-snapshot.outputs.ref }}
       webkit-cutoff-utc: ${{ steps.webkit-snapshot.outputs.cutoff_utc }}
+      webkit-committer-date: ${{ steps.webkit-snapshot.outputs.committer_date }}
       msvc-version: ${{ steps.setup.outputs.msvc-version }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 360
@@ -129,6 +130,7 @@ jobs:
       env:
         ORION_WEBKIT_REF: ${{ needs.build-webkit.outputs.webkit-ref }}
         ORION_WEBKIT_CUTOFF_UTC: ${{ needs.build-webkit.outputs.webkit-cutoff-utc }}
+        ORION_WEBKIT_COMMITTER_DATE: ${{ needs.build-webkit.outputs.webkit-committer-date }}
       run: call scripts\fetch_webkit_src.py.cmd
 
     - name: Resolve official CEF stable version
