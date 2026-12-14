@@ -367,7 +367,6 @@ def cmd_setup():
         # Never fall back to a previously installed or hard-coded older build.
         print("CEF_VERSION is missing; resolving the latest official stable CEF...")
         try:
-            data = fetch_cef_index()
             version = _official_version_for_channel("stable")
         except Exception as exc:
             print(f"ERROR: Unable to resolve official stable CEF: {exc}")
@@ -487,7 +486,11 @@ def _official_distribution(version: str) -> tuple[str, str, str]:
             f"Official CEF {version} has no standard Windows x64 archive with SHA1 metadata."
         )
     name = archive["name"]
-    if not (name.endswith(".tar.bz2") or name.endswith(".tar.xz")) or "/" in name or "\\" in name:
+    if (
+        not (name.endswith(".tar.bz2") or name.endswith(".tar.xz"))
+        or "/" in name
+        or "\\" in name
+    ):
         raise RuntimeError(f"Invalid official CEF archive filename: {name!r}")
     return entry.get("channel", "stable"), name, archive["sha1"].lower()
 
