@@ -35,11 +35,18 @@ jobs:
     - uses: ./.github/actions/setup
       id: setup
 
+    - name: Resolve daily WebKit main snapshot and verify source
+      id: webkit-snapshot
+      shell: cmd
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: call scripts\fetch_webkit_src.py.cmd
+
     - name: Restore vcpkg download cache
       uses: actions/cache/restore@v6.1.0
       with:
         path: external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        key: vcpkg-downloads-${{ runner.os }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
         restore-keys: |
           vcpkg-downloads-${{ runner.os }}-
 
@@ -50,13 +57,6 @@ jobs:
         key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
         restore-keys: |
           vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
-
-    - name: Resolve daily WebKit main snapshot and verify source
-      id: webkit-snapshot
-      shell: cmd
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: call scripts\fetch_webkit_src.py.cmd
 
     - name: Build WebKit and all declared vcpkg dependencies
       shell: bash
@@ -79,7 +79,7 @@ jobs:
       uses: actions/cache/save@v6.1.0
       with:
         path: external/vcpkg/downloads
-        key: vcpkg-downloads-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        key: vcpkg-downloads-${{ runner.os }}-webkit-${{ steps.webkit-snapshot.outputs.ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
 
     - name: Save vcpkg ABI binary cache
       if: success()
