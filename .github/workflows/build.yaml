@@ -38,6 +38,24 @@ jobs:
     - uses: ./.github/actions/setup
       id: setup
 
+    - name: Install and verify Ruby required by WebKit
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+
+    - name: Verify WebKit host tools
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $ruby = (Get-Command ruby -ErrorAction Stop).Source
+        $version = (& $ruby -e 'print RUBY_VERSION').Trim()
+        if ($LASTEXITCODE -ne 0 -or [version]$version -lt [version]'2.5') {
+          throw "WebKit requires Ruby 2.5 or newer; found '$version' at '$ruby'."
+        }
+        Write-Host "Verified WebKit Ruby: $version ($ruby)"
+
     - name: Resolve daily WebKit main snapshot and verify source
       id: webkit-snapshot
       shell: cmd
