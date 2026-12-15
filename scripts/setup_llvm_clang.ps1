@@ -36,9 +36,15 @@ if ($Resolve) {
         }
     }
 
+    # Normalize HTML first: llvm.org may change its anchor markup or use
+    # non-breaking spaces, so do not depend on a particular <a> tag structure.
+    $homepageText = [System.Net.WebUtility]::HtmlDecode(
+        ([string]$homepage -replace '(?is)<script\b[^>]*>.*?</script>', ' ' -replace '(?is)<style\b[^>]*>.*?</style>', ' ' -replace '(?s)<[^>]+>', ' ')
+    )
+    $homepageText = [regex]::Replace($homepageText, '\s+', ' ').Trim()
     $versionMatch = [regex]::Match(
-        [string]$homepage,
-        '(?is)Download\s+now:\s*<a\b[^>]*>\s*LLVM(?:&nbsp;|&#160;|\s)+(\d+\.\d+\.\d+)\s*</a>'
+        $homepageText,
+        '(?i)Download\s+now\s*:\s*LLVM\s+(\d+\.\d+\.\d+)'
     )
     if (!$versionMatch.Success) {
         throw "Could not identify the current stable LLVM version from the official https://llvm.org/ homepage."
