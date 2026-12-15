@@ -21,51 +21,58 @@ if ($Resolve) {
         $headers.Authorization = "Bearer $env:GITHUB_TOKEN"
     }
 
-    $release = $null
+    # Use LLVM's own homepage as the sole authority for the current stable release.
+    # The homepage's "Download now" link is updated when LLVM officially announces a release.
+    $homepage = $null
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/llvm/llvm-project/releases/latest" -Headers $headers -TimeoutSec 45
+            $homepage = (Invoke-WebRequest -Uri "https://llvm.org/" -Headers @{ "User-Agent" = "Orion-Windows-LLVM-Resolver" } -TimeoutSec 45).Content
             break
         } catch {
             if ($attempt -eq 3) {
-                throw "Unable to resolve the latest official LLVM stable release after 3 attempts: $($_.Exception.Message)"
+                throw "Unable to read the official LLVM homepage after 3 attempts: $($_.Exception.Message)"
             }
             Start-Sleep -Seconds (5 * $attempt)
         }
     }
 
-    if ($release.draft -or $release.prerelease) {
-        throw "GitHub returned a draft or prerelease LLVM release; refusing it."
+    $versionMatch = [regex]::Match(
+        [string]$homepage,
+        '(?is)Download\s+now:\s*<a\b[^>]*>\s*LLVM(?:&nbsp;|&#160;|\s)+(\d+\.\d+\.\d+)\s*</a>'
+    )
+    if (!$versionMatch.Success) {
+        throw "Could not identify the current stable LLVM version from the official https://llvm.org/ homepage."
     }
-    if ([string]$release.tag_name -notmatch '^llvmorg-(\d+\.\d+\.\d+)$') {
-        throw "Unexpected LLVM stable release tag: '$($release.tag_name)'"
-    }
-    $version = $Matches[1]
+
+    $version = $versionMatch.Groups[1].Value
     if ([int]($version.Split('.')[0]) -lt 22) {
         throw "LLVM $version is too old for the Visual Studio 2026 MSVC STL; Clang 22 or newer is required."
     }
 
-    # LLVM publishes release metadata before all platform installers finish uploading.
-    # Wait for the exact official Windows x64 MSI instead of failing during that window
-    # or silently falling back to an older compiler.
+    $releaseTag = "llvmorg-$version"
     $asset = $null
-    $releaseTag = [string]$release.tag_name
     for ($attempt = 1; $attempt -le 20; $attempt++) {
+        # Query this exact homepage-announced tag only to obtain the official
+        # Windows installer URL and its published SHA-256 digest.
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/llvm/llvm-project/releases/tags/$releaseTag" -Headers $headers -TimeoutSec 45
         if ($release.draft -or $release.prerelease -or [string]$release.tag_name -cne $releaseTag) {
-            throw "The selected official LLVM release changed or is no longer stable."
+            throw "The official LLVM homepage points to an invalid, draft, or prerelease tag: $releaseTag"
         }
         $asset = $release.assets | Where-Object { $_.name -ceq "LLVM-$version-win64.msi" } | Select-Object -First 1
         if ($asset -and ![string]::IsNullOrWhiteSpace([string]$asset.browser_download_url)) {
             break
         }
         if ($attempt -lt 20) {
-            Write-Host "Official LLVM $version release is published, but its Windows x64 MSI is not uploaded yet (attempt $attempt/20). Waiting 30 seconds."
+            Write-Host "LLVM $version is announced on the official homepage, but its Windows x64 MSI is not uploaded yet (attempt $attempt/20). Waiting 30 seconds."
             Start-Sleep -Seconds 30
         }
     }
     if (!$asset -or [string]::IsNullOrWhiteSpace([string]$asset.browser_download_url)) {
-        throw "Official LLVM $version Windows x64 MSI did not appear in the release after 10 minutes; refusing to use an older compiler."
+        throw "The official LLVM homepage announces $version, but its Windows x64 MSI did not appear after 10 minutes; refusing to use an older compiler."
+    }
+
+    if ([string]$asset.browser_download_url -notmatch '^https://github\.com/llvm/llvm-project/releases/download/llvmorg-[0-9.]+/LLVM-[0-9.]+-win64\.msi$') {
+        throw "The official LLVM release returned an unexpected Windows x64 installer URL: $($asset.browser_download_url)"
     }
 
     $digest = [string]$asset.digest
