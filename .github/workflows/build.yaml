@@ -55,6 +55,9 @@ jobs:
           throw "WebKit requires Ruby 2.5 or newer; found '$version' at '$ruby'."
         }
         Write-Host "Verified WebKit Ruby: $version ($ruby)"
+        # Persist the exact interpreter path for the later Bash -> vcpkg -> CMake process.
+        $rubyForCMake = $ruby.Replace('\', '/')
+        "ORION_RUBY_EXECUTABLE=$rubyForCMake" >> $env:GITHUB_ENV
 
     - name: Resolve daily WebKit main snapshot and verify source
       id: webkit-snapshot
