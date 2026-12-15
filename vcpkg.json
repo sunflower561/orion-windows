@@ -11,7 +11,9 @@
     "zlib",
     {
       "name": "curl",
-      "features": ["libressl"]
+      "features": [
+        "libressl"
+      ]
     }
   ],
   "overrides": [
@@ -21,7 +23,7 @@
     },
     {
       "name": "reflectcpp",
-      "version": "0.24.0"
+      "version": "0.27.1"
     }
   ]
 }
