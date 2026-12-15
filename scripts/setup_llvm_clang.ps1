@@ -153,6 +153,13 @@ $versionFile = Join-Path $downloads "orion-clang-version.txt"
 if ([string]::IsNullOrWhiteSpace($env:GITHUB_ENV)) {
     throw "GITHUB_ENV is not available."
 }
+$clangPathFile = Join-Path $downloads "orion-clang-path.txt"
+[System.IO.File]::WriteAllText(
+    $clangPathFile,
+    ($clang + [Environment]::NewLine),
+    [System.Text.UTF8Encoding]::new($false)
+)
+
 @(
     "ORION_CLANG_CL=$clang"
     "ORION_CLANG_VERSION=$version"
@@ -162,3 +169,4 @@ if ([string]::IsNullOrWhiteSpace($env:GITHUB_ENV)) {
 ) | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
 
 Write-Host "LLVM toolchain is ready: $version"
+Write-Host "Compiler path recorded for vcpkg: $clangPathFile"
