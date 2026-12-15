@@ -4,6 +4,12 @@
 set(PORT "Win" CACHE STRING "")
 set(CMAKE_C_COMPILER "clang-cl" CACHE STRING "")
 set(CMAKE_CXX_COMPILER "clang-cl" CACHE STRING "")
+# CMake's cmcldeps resource dependency scanner invokes clang-cl with the
+# default RC /c65001 switch. clang-cl treats that RC-only switch as an input
+# filename and aborts. Keep the normal Windows resource define but omit the
+# incompatible code-page switch; WebKit's .rc inputs are compatible with the
+# Windows SDK resource compiler's default code page.
+set(CMAKE_RC_FLAGS "/DWIN32" CACHE STRING "")
 set(CMAKE_NINJA_FORCE_RESPONSE_FILE ON CACHE BOOL "")
 set(ENABLE_API_TESTS OFF CACHE BOOL "")
 set(ENABLE_EXPERIMENTAL_FEATURES ON CACHE BOOL "")
