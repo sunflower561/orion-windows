@@ -80,11 +80,20 @@ message(STATUS "Verified WebKit clang-cl: ${_actual_clang_version} (${CLANG_CL})
 
 # WebKit host tools. Ruby is provisioned by ruby/setup-ruby in the
 # Windows workflow; gperf is acquired and cached by vcpkg.
-find_program(RUBY_EXECUTABLE NAMES ruby)
-if(NOT RUBY_EXECUTABLE)
+# Prefer the exact interpreter path validated by the workflow. The
+# ruby/setup-ruby action's PATH update is not reliably visible to the
+# MSYS2 Bash -> cmd -> vcpkg -> CMake process chain on Windows runners.
+if(DEFINED ENV{ORION_RUBY_EXECUTABLE}
+   AND NOT "$ENV{ORION_RUBY_EXECUTABLE}" STREQUAL "")
+    file(TO_CMAKE_PATH "$ENV{ORION_RUBY_EXECUTABLE}" RUBY_EXECUTABLE)
+else()
+    find_program(RUBY_EXECUTABLE NAMES ruby)
+endif()
+if(NOT RUBY_EXECUTABLE OR NOT EXISTS "${RUBY_EXECUTABLE}")
     message(FATAL_ERROR
         "Ruby 2.5 or newer is required to configure WebKit. "
-        "Install Ruby and ensure ruby.exe is available on PATH.")
+        "The validated ORION_RUBY_EXECUTABLE path is missing and ruby.exe "
+        "could not be found on PATH.")
 endif()
 execute_process(
     COMMAND "${RUBY_EXECUTABLE}" -e "print RUBY_VERSION"
