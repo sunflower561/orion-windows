@@ -1,4 +1,16 @@
 # --- Public source acquisition ---
+# Resolve paths explicitly instead of depending on undocumented portfile variables.
+# The workflow caches vcpkg downloads at <repository>/external/vcpkg/downloads.
+get_filename_component(
+    DOWNLOADS
+    "${CMAKE_CURRENT_LIST_DIR}/../../external/vcpkg/downloads"
+    ABSOLUTE
+)
+file(TO_CMAKE_PATH "${DOWNLOADS}" DOWNLOADS)
+
+# fetch_webkit_src.py.cmd checks out and verifies this exact upstream commit.
+# SOURCE_PATH is consumed by vcpkg_cmake_configure() and the build-directory
+# calculations below; it must point to the verified checkout.
 # fetch_webkit_src.py.cmd checks out this exact upstream Git commit and
 # verifies HEAD before vcpkg starts. Git object IDs provide the source pin;
 # no private Kagi archive or credential is used.
@@ -16,6 +28,7 @@ if(NOT EXISTS "${WEBKIT_VERIFIED_STAMP}")
         "Verified WebKit revision stamp is missing: ${WEBKIT_VERIFIED_STAMP}.\n"
         "Run scripts/fetch_webkit_src.py.cmd before installing this port.")
 endif()
+set(SOURCE_PATH "${WEBKIT_SOURCE_DIR}")
 
 # The compiler identity is recorded in files by setup_llvm_clang.ps1.
 # vcpkg evaluates portfiles in its own CMake process; reading the verified
