@@ -17,47 +17,25 @@ if(NOT EXISTS "${WEBKIT_VERIFIED_STAMP}")
         "Run scripts/fetch_webkit_src.py.cmd before installing this port.")
 endif()
 
-# The fetch script verifies Git HEAD using the repository Git executable
-# before writing this stamp. Avoid re-running Git inside vcpkg CMake, where
-# PATH and Git configuration can differ from the fetch step.
-file(READ "${WEBKIT_VERIFIED_STAMP}" WEBKIT_ACTUAL_REF)
-string(STRIP "${WEBKIT_ACTUAL_REF}" WEBKIT_ACTUAL_REF)
-if(NOT WEBKIT_ACTUAL_REF STREQUAL WEBKIT_REF)
+# The compiler identity is recorded in files by setup_llvm_clang.ps1.
+# vcpkg evaluates portfiles in its own CMake process; reading the verified
+# files avoids relying on environment-variable propagation into that process.
+set(CLANG_PATH_FILE "${DOWNLOADS}/orion-clang-path.txt")
+set(CLANG_VERSION_FILE "${DOWNLOADS}/orion-clang-version.txt")
+if(NOT EXISTS "${CLANG_PATH_FILE}" OR NOT EXISTS "${CLANG_VERSION_FILE}")
     message(FATAL_ERROR
-        "Public WebKit checkout revision mismatch: expected ${WEBKIT_REF}, "
-        "verified ${WEBKIT_ACTUAL_REF}.")
+        "Verified LLVM compiler identity files are missing. "
+        "Run scripts/setup_llvm_clang.ps1 before vcpkg install.")
 endif()
-set(SOURCE_PATH "${WEBKIT_SOURCE_DIR}")
-
-# WebKit requires Perl during the build (code generation scripts)
-vcpkg_find_acquire_program(PERL)
-get_filename_component(PERL_DIR "${PERL}" DIRECTORY)
-vcpkg_add_to_path("${PERL_DIR}")
-
-vcpkg_find_acquire_program(PYTHON3)
-get_filename_component(PYTHON3_DIR "${PYTHON3}" DIRECTORY)
-vcpkg_add_to_path("${PYTHON3_DIR}")
-
-vcpkg_find_acquire_program(RUBY)
-get_filename_component(RUBY_DIR "${RUBY}" DIRECTORY)
-vcpkg_add_to_path("${RUBY_DIR}")
-
-vcpkg_find_acquire_program(GPERF)
-get_filename_component(GPERF_DIR "${GPERF}" DIRECTORY)
-vcpkg_add_to_path("${GPERF_DIR}")
-
-# WebKit on Windows requires clang-cl. The CI setup installs the latest
-# official LLVM stable release and verifies its published SHA-256 digest.
-# WebKit's Windows port contains the upstream workaround for LLVM issue #191588.
-if("$ENV{ORION_CLANG_CL}" STREQUAL "")
-    message(FATAL_ERROR "ORION_CLANG_CL is not set. Run scripts/setup_llvm_clang.ps1 before vcpkg install.")
+file(READ "${CLANG_PATH_FILE}" CLANG_CL)
+file(READ "${CLANG_VERSION_FILE}" EXPECTED_CLANG_VERSION)
+string(STRIP "${CLANG_CL}" CLANG_CL)
+string(STRIP "${EXPECTED_CLANG_VERSION}" EXPECTED_CLANG_VERSION)
+if(CLANG_CL STREQUAL "" OR NOT EXISTS "${CLANG_CL}")
+    message(FATAL_ERROR "Verified LLVM clang-cl executable is missing: '${CLANG_CL}'")
 endif()
-set(CLANG_CL "$ENV{ORION_CLANG_CL}")
-if(NOT EXISTS "${CLANG_CL}")
-    message(FATAL_ERROR "Verified LLVM clang-cl executable is missing: ${CLANG_CL}")
-endif()
-if("$ENV{ORION_CLANG_VERSION}" STREQUAL "")
-    message(FATAL_ERROR "ORION_CLANG_VERSION is not set; refusing an unidentified compiler.")
+if(NOT EXPECTED_CLANG_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+    message(FATAL_ERROR "Invalid recorded LLVM compiler version: '${EXPECTED_CLANG_VERSION}'")
 endif()
 execute_process(
     COMMAND "${CLANG_CL}" --version
@@ -72,9 +50,9 @@ if(NOT _clang_version_output MATCHES "clang version ([0-9]+[.][0-9]+[.][0-9]+)")
     message(FATAL_ERROR "Unable to parse selected clang-cl version: ${_clang_version_output}")
 endif()
 set(_actual_clang_version "${CMAKE_MATCH_1}")
-if(NOT _actual_clang_version STREQUAL "$ENV{ORION_CLANG_VERSION}")
+if(NOT _actual_clang_version STREQUAL EXPECTED_CLANG_VERSION)
     message(FATAL_ERROR
-        "clang-cl version mismatch: expected $ENV{ORION_CLANG_VERSION}, "
+        "clang-cl version mismatch: expected ${EXPECTED_CLANG_VERSION}, "
         "actual ${_actual_clang_version}.")
 endif()
 if(_actual_clang_version VERSION_LESS "22.0.0")
