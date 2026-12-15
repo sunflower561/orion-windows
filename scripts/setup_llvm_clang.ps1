@@ -45,9 +45,27 @@ if ($Resolve) {
         throw "LLVM $version is too old for the Visual Studio 2026 MSVC STL; Clang 22 or newer is required."
     }
 
-    $asset = $release.assets | Where-Object { $_.name -eq "LLVM-$version-win64.msi" } | Select-Object -First 1
+    # LLVM publishes release metadata before all platform installers finish uploading.
+    # Wait for the exact official Windows x64 MSI instead of failing during that window
+    # or silently falling back to an older compiler.
+    $asset = $null
+    $releaseTag = [string]$release.tag_name
+    for ($attempt = 1; $attempt -le 20; $attempt++) {
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/llvm/llvm-project/releases/tags/$releaseTag" -Headers $headers -TimeoutSec 45
+        if ($release.draft -or $release.prerelease -or [string]$release.tag_name -cne $releaseTag) {
+            throw "The selected official LLVM release changed or is no longer stable."
+        }
+        $asset = $release.assets | Where-Object { $_.name -ceq "LLVM-$version-win64.msi" } | Select-Object -First 1
+        if ($asset -and ![string]::IsNullOrWhiteSpace([string]$asset.browser_download_url)) {
+            break
+        }
+        if ($attempt -lt 20) {
+            Write-Host "Official LLVM $version release is published, but its Windows x64 MSI is not uploaded yet (attempt $attempt/20). Waiting 30 seconds."
+            Start-Sleep -Seconds 30
+        }
+    }
     if (!$asset -or [string]::IsNullOrWhiteSpace([string]$asset.browser_download_url)) {
-        throw "Official LLVM $version Windows x64 MSI is missing from the release."
+        throw "Official LLVM $version Windows x64 MSI did not appear in the release after 10 minutes; refusing to use an older compiler."
     }
 
     $digest = [string]$asset.digest
