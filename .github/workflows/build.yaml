@@ -45,6 +45,12 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
 
+    - name: Install Perl required by WebKit code generators
+      uses: shogo82148/actions-setup-perl@v1
+      with:
+        perl-version: '5'
+        distribution: strawberry
+
     - name: Verify WebKit host tools
       id: host-tools
       shell: pwsh
@@ -67,6 +73,20 @@ jobs:
           [System.Text.UTF8Encoding]::new($false)
         )
         Write-Host "Recorded WebKit Ruby path for vcpkg: $rubyPathFile"
+
+        $perl = (Get-Command perl -ErrorAction Stop).Source
+        $perlVersion = (& $perl -e 'print $^V').Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($perlVersion)) {
+          throw "WebKit requires a working Perl interpreter; found '$perl' with version '$perlVersion'."
+        }
+        Write-Host "Verified WebKit Perl: $perlVersion ($perl)"
+        $perlPathFile = Join-Path $downloads "orion-perl-path.txt"
+        [System.IO.File]::WriteAllText(
+          $perlPathFile,
+          $perl.Replace('`\`', '/'),
+          [System.Text.UTF8Encoding]::new($false)
+        )
+        Write-Host "Recorded WebKit Perl path for vcpkg: $perlPathFile"
 
     - name: Resolve daily WebKit main snapshot and verify source
       id: webkit-snapshot
