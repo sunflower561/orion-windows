@@ -132,7 +132,7 @@ if(PERL_EXECUTABLE STREQUAL "" OR NOT EXISTS "${PERL_EXECUTABLE}")
         "The recorded WebKit Perl executable does not exist: '${PERL_EXECUTABLE}'")
 endif()
 execute_process(
-    COMMAND "${PERL_EXECUTABLE}" -e "print \\$^V"
+    COMMAND "${PERL_EXECUTABLE}" -e "print $^V"
     OUTPUT_VARIABLE PERL_VERSION
     ERROR_VARIABLE PERL_VERSION_ERROR
     RESULT_VARIABLE PERL_VERSION_RESULT
