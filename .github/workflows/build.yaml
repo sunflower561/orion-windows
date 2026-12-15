@@ -56,10 +56,17 @@ jobs:
           throw "WebKit requires Ruby 2.5 or newer; found '$version' at '$ruby'."
         }
         Write-Host "Verified WebKit Ruby: $version ($ruby)"
-        # Publish the exact path as a step output, then map it explicitly
-        # into the vcpkg build step instead of relying on inherited PATH/env state.
-        $rubyForCMake = $ruby.Replace('\', '/')
-        "ruby_executable=$rubyForCMake" >> $env:GITHUB_OUTPUT
+        # Persist Ruby exactly like the LLVM compiler identity. vcpkg's
+        # isolated portfile CMake process does not reliably inherit step env.
+        $downloads = Join-Path $env:GITHUB_WORKSPACE "external/vcpkg/downloads"
+        New-Item -ItemType Directory -Force -Path $downloads | Out-Null
+        $rubyPathFile = Join-Path $downloads "orion-ruby-path.txt"
+        [System.IO.File]::WriteAllText(
+          $rubyPathFile,
+          $ruby.Replace('\', '/'),
+          [System.Text.UTF8Encoding]::new($false)
+        )
+        Write-Host "Recorded WebKit Ruby path for vcpkg: $rubyPathFile"
 
     - name: Resolve daily WebKit main snapshot and verify source
       id: webkit-snapshot
@@ -101,11 +108,9 @@ jobs:
 
     - name: Build WebKit and all declared vcpkg dependencies
       shell: bash
-      env:
-        ORION_RUBY_EXECUTABLE: ${{ steps.host-tools.outputs.ruby_executable }}
       run: |
-        : "${ORION_RUBY_EXECUTABLE:?Verified Ruby executable path was not passed to the vcpkg build step}"
-        echo "Passing verified WebKit Ruby to vcpkg: $ORION_RUBY_EXECUTABLE"
+        test -s external/vcpkg/downloads/orion-ruby-path.txt
+        echo "Verified WebKit Ruby path file is ready for vcpkg."
         ./vcpkg.cmd install --x-wait-for-lock &
         VCPKG_PID=$!
         logs=external/vcpkg/buildtrees/webkit-win
