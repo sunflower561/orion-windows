@@ -83,7 +83,7 @@ jobs:
         $perlPathFile = Join-Path $downloads "orion-perl-path.txt"
         [System.IO.File]::WriteAllText(
           $perlPathFile,
-          $perl.Replace('`\`', '/'),
+          $perl.Replace('\', '/'),
           [System.Text.UTF8Encoding]::new($false)
         )
         Write-Host "Recorded WebKit Perl path for vcpkg: $perlPathFile"
