@@ -46,6 +46,7 @@ jobs:
         GITHUB_TOKEN: ${{ github.token }}
 
     - name: Verify WebKit host tools
+      id: host-tools
       shell: pwsh
       run: |
         $ErrorActionPreference = "Stop"
@@ -55,9 +56,10 @@ jobs:
           throw "WebKit requires Ruby 2.5 or newer; found '$version' at '$ruby'."
         }
         Write-Host "Verified WebKit Ruby: $version ($ruby)"
-        # Persist the exact interpreter path for the later Bash -> vcpkg -> CMake process.
+        # Publish the exact path as a step output, then map it explicitly
+        # into the vcpkg build step instead of relying on inherited PATH/env state.
         $rubyForCMake = $ruby.Replace('\', '/')
-        "ORION_RUBY_EXECUTABLE=$rubyForCMake" >> $env:GITHUB_ENV
+        "ruby_executable=$rubyForCMake" >> $env:GITHUB_OUTPUT
 
     - name: Resolve daily WebKit main snapshot and verify source
       id: webkit-snapshot
@@ -99,7 +101,11 @@ jobs:
 
     - name: Build WebKit and all declared vcpkg dependencies
       shell: bash
+      env:
+        ORION_RUBY_EXECUTABLE: ${{ steps.host-tools.outputs.ruby_executable }}
       run: |
+        : "${ORION_RUBY_EXECUTABLE:?Verified Ruby executable path was not passed to the vcpkg build step}"
+        echo "Passing verified WebKit Ruby to vcpkg: $ORION_RUBY_EXECUTABLE"
         ./vcpkg.cmd install --x-wait-for-lock &
         VCPKG_PID=$!
         logs=external/vcpkg/buildtrees/webkit-win
