@@ -115,6 +115,37 @@ get_filename_component(RUBY_DIR "${RUBY_EXECUTABLE}" DIRECTORY)
 vcpkg_add_to_path(PREPEND "${RUBY_DIR}")
 message(STATUS "Verified WebKit Ruby: ${RUBY_VERSION} (${RUBY_EXECUTABLE})")
 
+# WebKit's Inspector protocol generator invokes Perl from Python subprocesses.
+# Keep the verified Strawberry Perl executable available to every build child
+# process; the Windows Git Bash system Perl is not a reliable substitute.
+set(PERL_PATH_FILE "${DOWNLOADS}/orion-perl-path.txt")
+if(NOT EXISTS "${PERL_PATH_FILE}")
+    message(FATAL_ERROR
+        "Verified Perl path file is missing: ${PERL_PATH_FILE}. "
+        "Run the 'Verify WebKit host tools' workflow step before vcpkg install.")
+endif()
+file(READ "${PERL_PATH_FILE}" PERL_EXECUTABLE)
+string(STRIP "${PERL_EXECUTABLE}" PERL_EXECUTABLE)
+file(TO_CMAKE_PATH "${PERL_EXECUTABLE}" PERL_EXECUTABLE)
+if(PERL_EXECUTABLE STREQUAL "" OR NOT EXISTS "${PERL_EXECUTABLE}")
+    message(FATAL_ERROR
+        "The recorded WebKit Perl executable does not exist: '${PERL_EXECUTABLE}'")
+endif()
+execute_process(
+    COMMAND "${PERL_EXECUTABLE}" -e "print \\$^V"
+    OUTPUT_VARIABLE PERL_VERSION
+    ERROR_VARIABLE PERL_VERSION_ERROR
+    RESULT_VARIABLE PERL_VERSION_RESULT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT PERL_VERSION_RESULT EQUAL 0 OR PERL_VERSION STREQUAL "")
+    message(FATAL_ERROR
+        "Unable to execute WebKit Perl '${PERL_EXECUTABLE}': ${PERL_VERSION_ERROR}")
+endif()
+get_filename_component(PERL_DIR "${PERL_EXECUTABLE}" DIRECTORY)
+vcpkg_add_to_path(PREPEND "${PERL_DIR}")
+message(STATUS "Verified WebKit Perl: ${PERL_VERSION} (${PERL_EXECUTABLE})")
+
 vcpkg_find_acquire_program(GPERF)
 if(NOT GPERF OR NOT EXISTS "${GPERF}")
     message(FATAL_ERROR "Unable to acquire the gperf executable required by WebKit.")
