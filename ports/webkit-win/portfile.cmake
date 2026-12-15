@@ -78,9 +78,43 @@ set(ENV{CC} "${CLANG_CL}")
 set(ENV{CXX} "${CLANG_CL}")
 message(STATUS "Verified WebKit clang-cl: ${_actual_clang_version} (${CLANG_CL})")
 
-# Tool paths (portfile-specific — tools come from vcpkg_find_acquire_program)
+# WebKit host tools. Ruby is provisioned by ruby/setup-ruby in the
+# Windows workflow; gperf is acquired and cached by vcpkg.
+find_program(RUBY_EXECUTABLE NAMES ruby)
+if(NOT RUBY_EXECUTABLE)
+    message(FATAL_ERROR
+        "Ruby 2.5 or newer is required to configure WebKit. "
+        "Install Ruby and ensure ruby.exe is available on PATH.")
+endif()
+execute_process(
+    COMMAND "${RUBY_EXECUTABLE}" -e "print RUBY_VERSION"
+    OUTPUT_VARIABLE RUBY_VERSION
+    ERROR_VARIABLE RUBY_VERSION_ERROR
+    RESULT_VARIABLE RUBY_VERSION_RESULT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT RUBY_VERSION_RESULT EQUAL 0 OR RUBY_VERSION STREQUAL "")
+    message(FATAL_ERROR
+        "Unable to execute WebKit Ruby '${RUBY_EXECUTABLE}': ${RUBY_VERSION_ERROR}")
+endif()
+if(RUBY_VERSION VERSION_LESS "2.5")
+    message(FATAL_ERROR
+        "WebKit requires Ruby 2.5 or newer; found ${RUBY_VERSION} at ${RUBY_EXECUTABLE}.")
+endif()
+get_filename_component(RUBY_DIR "${RUBY_EXECUTABLE}" DIRECTORY)
+vcpkg_add_to_path(PREPEND "${RUBY_DIR}")
+message(STATUS "Verified WebKit Ruby: ${RUBY_VERSION} (${RUBY_EXECUTABLE})")
+
+vcpkg_find_acquire_program(GPERF)
+if(NOT GPERF OR NOT EXISTS "${GPERF}")
+    message(FATAL_ERROR "Unable to acquire the gperf executable required by WebKit.")
+endif()
+get_filename_component(GPERF_DIR "${GPERF}" DIRECTORY)
+vcpkg_add_to_path(PREPEND "${GPERF_DIR}")
+message(STATUS "Verified WebKit gperf: ${GPERF}")
+
 set(TOOL_OPTIONS
-    "-DRuby_EXECUTABLE=${RUBY}"
+    "-DRUBY_EXECUTABLE=${RUBY_EXECUTABLE}"
     "-DGPERF_EXECUTABLE=${GPERF}"
 )
 
