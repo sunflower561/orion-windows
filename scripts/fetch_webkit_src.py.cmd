@@ -106,6 +106,84 @@ def resolve_main_snapshot(cutoff: datetime) -> tuple[str, str]:
     raise RuntimeError(f"Unable to resolve official WebKit main snapshot: {last_error}")
 
 
+def apply_navigation_action_input_api_patch(source: Path) -> None:
+    """Expose the native input data already carried by WebKit navigation actions."""
+    header = source / "Source/WebKit/UIProcess/API/C/WKNavigationActionRef.h"
+    implementation = source / "Source/WebKit/UIProcess/API/C/WKNavigationActionRef.cpp"
+    if not header.is_file() or not implementation.is_file():
+        raise FileNotFoundError("WebKit WKNavigationAction C API source files are missing.")
+
+    header_text = header.read_text(encoding="utf-8")
+    header_anchor = "WK_EXPORT bool WKNavigationActionHasUnconsumedUserGesture(WKNavigationActionRef action);"
+    header_patch = """WK_EXPORT bool WKNavigationActionHasUnconsumedUserGesture(WKNavigationActionRef action);
+
+// Windows-stable modifier bitmask matching Windows.System.VirtualKeyModifiers.
+enum {
+    kWKNavigationActionModifierControl = 1u << 0,
+    kWKNavigationActionModifierAlt = 1u << 1,
+    kWKNavigationActionModifierShift = 1u << 2,
+};
+// 0 = none, 1 = left, 2 = middle, 3 = right, 4 = back, 5 = forward.
+WK_EXPORT uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action);
+WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action);"""
+    if header_patch not in header_text:
+        if header_text.count(header_anchor) != 1:
+            raise RuntimeError("WKNavigationActionRef.h no longer matches the expected API insertion point.")
+        header_text = header_text.replace(header_anchor, header_patch, 1)
+        if "#include <stdint.h>" not in header_text:
+            header_text = header_text.replace("#include <WebKit/WKBase.h>", "#include <WebKit/WKBase.h>\n#include <stdint.h>", 1)
+        header.write_text(header_text, encoding="utf-8", newline="\n")
+        print("Added public C getters for navigation modifier flags and mouse button.")
+    else:
+        print("Verified public navigation input getters.")
+
+    implementation_text = implementation.read_text(encoding="utf-8")
+    include_anchor = '#include "WKAPICast.h"'
+    include_patch = '#include "WKAPICast.h"\n#include "WebEventModifier.h"\n#include "WebMouseEvent.h"'
+    if include_patch not in implementation_text:
+        if implementation_text.count(include_anchor) != 1:
+            raise RuntimeError("WKNavigationActionRef.cpp no longer matches the expected include insertion point.")
+        implementation_text = implementation_text.replace(include_anchor, include_patch, 1)
+
+    function_anchor = """WK_EXPORT bool WKNavigationActionHasUnconsumedUserGesture(WKNavigationActionRef action)
+{
+    return WebKit::toImpl(action)->isProcessingUnconsumedUserGesture();
+}"""
+    function_patch = function_anchor + """
+
+uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
+{
+    auto modifiers = WebKit::modifiersForNavigationAction(*WebKit::toImpl(action));
+    uint32_t flags = 0;
+    if (modifiers.contains(WebKit::WebEventModifier::ControlKey))
+        flags |= kWKNavigationActionModifierControl;
+    if (modifiers.contains(WebKit::WebEventModifier::AltKey))
+        flags |= kWKNavigationActionModifierAlt;
+    if (modifiers.contains(WebKit::WebEventModifier::ShiftKey))
+        flags |= kWKNavigationActionModifierShift;
+    return flags;
+}
+
+uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action)
+{
+    switch (WebKit::mouseButton(*WebKit::toImpl(action))) {
+    case WebKit::WebMouseEventButton::Left: return 1;
+    case WebKit::WebMouseEventButton::Middle: return 2;
+    case WebKit::WebMouseEventButton::Right: return 3;
+    case WebKit::WebMouseEventButton::Back: return 4;
+    case WebKit::WebMouseEventButton::Forward: return 5;
+    case WebKit::WebMouseEventButton::None: return 0;
+    }
+    return 0;
+}"""
+    if function_patch not in implementation_text:
+        if implementation_text.count(function_anchor) != 1:
+            raise RuntimeError("WKNavigationActionRef.cpp no longer matches the expected function insertion point.")
+        implementation_text = implementation_text.replace(function_anchor, function_patch, 1)
+    implementation.write_text(implementation_text, encoding="utf-8", newline="\n")
+    print("Verified native navigation modifier/button getter implementations.")
+
+
 def apply_windows_source_compatibility_patch(source: Path) -> None:
     """Apply narrowly scoped Windows fixes to the verified public WebKit source."""
     target = source / "Source/WebKit/UIProcess/API/APIContentRuleListStore.cpp"
@@ -159,6 +237,8 @@ WTF::String ContentRuleListStore::defaultStorePath()
     if changed:
         target.write_text(source_text, encoding="utf-8", newline="\n")
 
+
+    apply_navigation_action_input_api_patch(source)
 
 def write_snapshot_metadata(ref: str, cutoff_utc: datetime, committer_date: str, source_kind: str) -> None:
     SNAPSHOT_FILE.parent.mkdir(parents=True, exist_ok=True)
