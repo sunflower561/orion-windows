@@ -1237,6 +1237,13 @@ static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, int
         modifiers |= VirtualKeyModifiers::Menu;
     if (webKitModifiers & kWKNavigationActionModifierShift)
         modifiers |= VirtualKeyModifiers::Shift;
+    if (webKitModifiers & kWKNavigationActionModifierWindows)
+        modifiers |= VirtualKeyModifiers::Windows;
+
+    // Preserve WebKit's native Alt-click download handling instead of
+    // diverting the navigation into a tab/window.
+    if (modifiers & VirtualKeyModifiers::Menu)
+        return false;
 
     // Match Chromium's native disposition rules used by the CEF engine:
     // middle/Ctrl-click opens a background tab; Ctrl+Shift opens foreground;
