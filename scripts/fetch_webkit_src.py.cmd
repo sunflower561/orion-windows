@@ -154,7 +154,7 @@ WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef actio
 
 uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
 {
-    auto modifiers = WebKit::modifiersForNavigationAction(*WebKit::toImpl(action));
+    auto modifiers = WebKit::toImpl(action)->modifiers();
     uint32_t flags = 0;
     if (modifiers.contains(WebKit::WebEventModifier::ControlKey))
         flags |= kWKNavigationActionModifierControl;
@@ -169,7 +169,7 @@ uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
 
 uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action)
 {
-    switch (WebKit::mouseButton(*WebKit::toImpl(action))) {
+    switch (WebKit::toImpl(action)->mouseButton()) {
     case WebKit::WebMouseEventButton::Left: return 1;
     case WebKit::WebMouseEventButton::Middle: return 2;
     case WebKit::WebMouseEventButton::Right: return 3;
