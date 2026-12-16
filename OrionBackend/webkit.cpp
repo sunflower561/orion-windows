@@ -2,6 +2,7 @@
 #include "engine_impl.h"
 
 #include <commctrl.h>
+#include <mutex>
 #pragma comment(lib, "comctl32.lib")
 
 #include "webkit/BrowserWindow.h"
@@ -188,18 +189,28 @@ struct WebKitMouseClick {
     uint32_t modifiers { 0 };
     uint32_t button { 0 }; // 1 = left, 2 = middle, 3 = right
     ULONGLONG timestamp { 0 };
+    POINT screenPoint { };
 };
 static std::unordered_map<HWND, WebKitMouseClick> s_lastWebKitMouseClick;
+static std::mutex s_webKitMouseClickMutex;
 
 bool consumeWebKitMouseClick(HWND hwnd, uint32_t& modifiers, uint32_t& button)
 {
-    auto it = s_lastWebKitMouseClick.find(hwnd);
-    if (it == s_lastWebKitMouseClick.end())
-        return false;
+    WebKitMouseClick click;
+    {
+        std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
+        auto it = s_lastWebKitMouseClick.find(hwnd);
+        if (it == s_lastWebKitMouseClick.end())
+            return false;
+        click = it->second;
+        s_lastWebKitMouseClick.erase(it);
+    }
 
-    auto click = it->second;
-    s_lastWebKitMouseClick.erase(it);
-    if (GetTickCount64() - click.timestamp > 1500)
+    POINT currentPoint { };
+    if (GetTickCount64() - click.timestamp > 500 ||
+        !GetCursorPos(&currentPoint) ||
+        abs(currentPoint.x - click.screenPoint.x) > 24 ||
+        abs(currentPoint.y - click.screenPoint.y) > 24)
         return false;
 
     modifiers = click.modifiers;
@@ -223,7 +234,12 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
             (wParam & MK_CONTROL) != 0,
             GetKeyState(VK_MENU) & 0x8000,
             (wParam & MK_SHIFT) != 0);
-        s_lastWebKitMouseClick[hwnd] = { modifiers, button, GetTickCount64() };
+        POINT screenPoint { };
+        GetCursorPos(&screenPoint);
+        {
+            std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
+            s_lastWebKitMouseClick[hwnd] = { modifiers, button, GetTickCount64(), screenPoint };
+        }
     }
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
     {
@@ -237,7 +253,10 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
             return 0;
     }
     if (msg == WM_NCDESTROY) {
-        s_lastWebKitMouseClick.erase(hwnd);
+        {
+            std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
+            s_lastWebKitMouseClick.erase(hwnd);
+        }
         RemoveWindowSubclass(hwnd, ReservedKeySubclassProc, uIdSubclass);
     }
     return DefSubclassProc(hwnd, msg, wParam, lParam);
