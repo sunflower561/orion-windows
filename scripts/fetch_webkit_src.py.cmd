@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPOSITORY = "https://github.com/WebKit/WebKit.git"
-ORION_PORT_PATCH_REVISION = "2"
+ORION_PORT_PATCH_REVISION = "3"
 API_COMMITS = "https://api.github.com/repos/WebKit/WebKit/commits"
 DOWNLOADS = Path("external/vcpkg/downloads")
 REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
@@ -153,7 +153,7 @@ WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef actio
 }"""
     function_patch = function_anchor + """
 
-uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
+WK_EXPORT uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
 {
     auto modifiers = WebKit::toImpl(action)->modifiers();
     uint32_t flags = 0;
@@ -168,7 +168,7 @@ uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
     return flags;
 }
 
-uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action)
+WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action)
 {
     switch (WebKit::toImpl(action)->mouseButton()) {
     case WebKit::WebMouseEventButton::Left: return 1;
