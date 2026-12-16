@@ -291,10 +291,13 @@ disabled in both `vcpkg.cmd` and the MSBuild environment.
 The Windows port now fetches a pinned commit directly from the public
 `WebKit/WebKit` Git repository and verifies the checked-out Git commit before
 vcpkg configures the port. This removes the former private Kagi archive and
-GCS dependency. The full Orion WebKit integration is still incomplete: the
-public C API does not yet provide Orion's custom URL-scheme request handler,
-so source acquisition alone does not make the WebKit engine buildable or
-functional.
+GCS dependency. The Windows WebKit engine is built against the public API. When the checked-out
+public revision lacks Orion's fork-specific URL-scheme handler API, the Windows
+build compiles that integration out and fails extension-scheme requests closed;
+normal WebKit browsing remains separate from the unavailable extension-page
+routing. This makes the engine source buildable without claiming that WebKit
+extension pages are functional. A maintained public C API implementation and
+IPC/runtime tests are still required before those pages can be enabled.
 
 ### Initialize submodules
 
