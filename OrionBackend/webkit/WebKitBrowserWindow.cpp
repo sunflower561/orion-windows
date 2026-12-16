@@ -1227,12 +1227,18 @@ static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, HWN
     if (!consumeWebKitMouseClick(viewHwnd, modifiers, button))
         return false;
 
-    if (button == 2 || (modifiers & VirtualKeyModifiers::Control)) {
-        disposition = OpenDisposition::NewForegroundTab;
+    // Match Chromium's native disposition rules used by the CEF engine:
+    // middle/Ctrl-click opens a background tab; Ctrl+Shift opens foreground;
+    // Shift-click opens a separate window.
+    if (modifiers & VirtualKeyModifiers::Shift) {
+        if (modifiers & VirtualKeyModifiers::Control)
+            disposition = OpenDisposition::NewForegroundTab;
+        else
+            disposition = OpenDisposition::NewWindow;
         return true;
     }
-    if (button == 1 && (modifiers & VirtualKeyModifiers::Shift)) {
-        disposition = OpenDisposition::NewWindow;
+    if (button == 2 || (modifiers & VirtualKeyModifiers::Control)) {
+        disposition = OpenDisposition::NewBackgroundTab;
         return true;
     }
     return false;
