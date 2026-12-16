@@ -278,7 +278,16 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- DLLs -->
-    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)dxcompiler.dll;$(CefSourceDir)dxil.dll;$(CefSourceDir)libEGL.dll;$(CefSourceDir)libGLESv2.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)dxcompiler.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <!-- dxil.dll is present in some official CEF builds but absent in newer
+         distributions. Copy it when supplied; it is not mandatory for every
+         supported CEF release. -->
+    <None Include="$(CefSourceDir)dxil.dll" Condition="Exists('$(CefSourceDir)dxil.dll')">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\blink\%(Filename)%(Extension)</Link>
