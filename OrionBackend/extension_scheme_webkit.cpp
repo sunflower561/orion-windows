@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "extension_scheme_webkit.h"
+#if ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
 #include "utils.h"
 #include "webkit/Common2.h"
 #include "webkit/WKPtr.h"
@@ -292,3 +293,27 @@ void registerExtensionSchemeHandlers(WKContextRef context, WKPageConfigurationRe
 }
 
 } // namespace orion
+
+#else
+#include <src/log.h>
+
+namespace orion {
+
+void setExtensionSchemeHandler(
+    const WebExtensions::WebExtensionSchemeRegistration& registration,
+    WebExtensions::WebExtensionSchemeRequestHandler handler)
+{
+    (void)registration;
+    (void)handler;
+    orion::log_error("ExtensionScheme> disabled: this public WebKit build has no URL scheme handler C API");
+}
+
+void registerExtensionSchemeHandlers(WKContextRef context, WKPageConfigurationRef pageConf)
+{
+    (void)context;
+    (void)pageConf;
+    orion::log_error("ExtensionScheme> disabled: this public WebKit build has no URL scheme handler C API");
+}
+
+} // namespace orion
+#endif // ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
