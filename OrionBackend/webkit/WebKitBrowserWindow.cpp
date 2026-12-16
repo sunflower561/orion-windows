@@ -76,7 +76,12 @@
 #if ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
 #include <WebKit/WKURLSchemeHandlerRef.h>
 #endif
+#if __has_include(<WebKit/WKWindowFeaturesRef.h>)
 #include <WebKit/WKWindowFeaturesRef.h>
+#define ORION_WEBKIT_HAS_WINDOW_FEATURES 1
+#else
+#define ORION_WEBKIT_HAS_WINDOW_FEATURES 0
+#endif
 #include <WebKit/WKUserContentControllerRef.h>
 #include <WebKit/WKUserScriptRef.h>
 #include <WebKit/WKScriptMessageRef.h>
@@ -1773,6 +1778,7 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
     int32_t x = -1, y = -1;
     int8_t wantLocationBar = 1, wantResizable = 1;
 
+#if ORION_WEBKIT_HAS_WINDOW_FEATURES
     if (windowFeaturesRef) {
         wantsPopup = WKWindowFeaturesGetWantsPopup(windowFeaturesRef) ? 1 : 0;
         double val;
@@ -1784,6 +1790,12 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
         if (WKWindowFeaturesGetLocationBarVisible(windowFeaturesRef, &bval)) wantLocationBar = bval ? 1 : 0;
         if (WKWindowFeaturesGetResizable(windowFeaturesRef, &bval)) wantResizable = bval ? 1 : 0;
     }
+#else
+    // The public WebKit C API exposes the create-new-page callback but not
+    // the private window-feature accessors. Preserve popup creation with
+    // conservative defaults when those optional accessors are unavailable.
+    (void)windowFeaturesRef;
+#endif
 
     HWND originatingHwnd = thisWindow.m_hMainWnd;
     int8_t userGesture =
