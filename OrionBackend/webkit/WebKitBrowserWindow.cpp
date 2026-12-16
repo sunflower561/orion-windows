@@ -73,7 +73,9 @@
 #include <WebKit/WKWebsiteDataStoreConfigurationRef.h>
 #include <WebKit/WKWebsiteDataStoreRef.h>
 #include <WebKit/WKWebsiteDataStoreRefCurl.h>
+#if ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
 #include <WebKit/WKURLSchemeHandlerRef.h>
+#endif
 #include <WebKit/WKWindowFeaturesRef.h>
 #include <WebKit/WKUserContentControllerRef.h>
 #include <WebKit/WKUserScriptRef.h>
@@ -258,7 +260,7 @@ static CachedWebKitProfile& getOrCreateProfile(const std::filesystem::path& prof
     return inserted->second;
 }
 
-#ifdef _DEBUG
+#if defined(_DEBUG) && ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
 static std::string getOrionVersionString()
 {
     return ORION_VERSION;
@@ -303,7 +305,7 @@ static void registerDebugScheme(WKContextRef context, WKPageConfigurationRef pag
     WKPageConfigurationSetURLSchemeHandlerForURLScheme(
         pageConf, scheme.get(), orionDebugSchemeStart, nullptr, nullptr);
 }
-#endif // _DEBUG
+#endif // _DEBUG && ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
 
 std::shared_ptr<BrowserWindow> WebKitBrowserWindow::create(BrowserWindowClient& client, HWND mainWnd, bool,
     const std::filesystem::path& profileDataPath)
@@ -315,7 +317,7 @@ std::shared_ptr<BrowserWindow> WebKitBrowserWindow::create(BrowserWindowClient& 
     WKPageConfigurationSetContext(pageConf.get(), profile.context.get());
     WKPageConfigurationSetPreferences(pageConf.get(), profile.preferences.get());
 
-#ifdef _DEBUG
+#if defined(_DEBUG) && ORION_WEBKIT_HAS_URL_SCHEME_HANDLER
     registerDebugScheme(profile.context.get(), pageConf.get());
 #endif
     orion::registerExtensionSchemeHandlers(profile.context.get(), pageConf.get());
