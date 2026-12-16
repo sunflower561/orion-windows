@@ -1213,16 +1213,27 @@ void WebKitBrowserWindow::faviconScriptCompleted(WKTypeRef result, WKErrorRef er
 // following the same gesture mapping as the macOS and GTK Orion ports plus
 // Windows-convention Shift+click. Plain clicks return false and navigate
 // normally; Alt+click keeps its download meaning.
-static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, int32_t& disposition)
+// Implemented by webkit.cpp: captures native input before WebKit handles it.
+extern bool consumeWebKitMouseClick(HWND, uint32_t&, uint32_t&);
+
+static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, HWND viewHwnd, int32_t& disposition)
 {
     if (WKNavigationActionShouldPerformDownload(navigationAction))
         return false;
 
-    // Public WKNavigationActionRef does not expose modifier keys or mouse
-    // buttons. Keep ordinary navigation intact; modifier-click routing needs
-    // a supported event API before it can be enabled.
-    (void)navigationAction;
-    (void)disposition;
+    uint32_t modifiers = 0;
+    uint32_t button = 0;
+    if (!consumeWebKitMouseClick(viewHwnd, modifiers, button))
+        return false;
+
+    if (button == 2 || (modifiers & VirtualKeyModifiers::Control)) {
+        disposition = OpenDisposition::NewForegroundTab;
+        return true;
+    }
+    if (button == 1 && (modifiers & VirtualKeyModifiers::Shift)) {
+        disposition = OpenDisposition::NewWindow;
+        return true;
+    }
     return false;
 }
 
@@ -1247,7 +1258,7 @@ void WebKitBrowserWindow::decidePolicyForNavigationAction(WKPageRef page, WKNavi
     // gates so links inside subframes divert too.
     if (navType == kWKFrameNavigationTypeLinkClicked) {
         int32_t disposition;
-        if (linkClickOpenDisposition(navigationAction, disposition)) {
+        if (linkClickOpenDisposition(navigationAction, thisWindow.hwnd(), disposition)) {
             if (OpenURLCallback cb = getOpenURLCallback()) {
                 openNavigationActionURL(navigationAction, thisWindow.m_hMainWnd, disposition, cb);
                 WKFramePolicyListenerIgnore(listener);
