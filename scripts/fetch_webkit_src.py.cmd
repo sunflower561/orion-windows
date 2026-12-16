@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPOSITORY = "https://github.com/WebKit/WebKit.git"
-ORION_PORT_PATCH_REVISION = "4"
+ORION_PORT_PATCH_REVISION = "5"
 API_COMMITS = "https://api.github.com/repos/WebKit/WebKit/commits"
 DOWNLOADS = Path("external/vcpkg/downloads")
 REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
@@ -185,27 +185,20 @@ WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef actio
             raise RuntimeError("WKNavigationActionRef.cpp no longer matches the expected function insertion point.")
         implementation_text = implementation_text.replace(function_anchor, function_patch, 1)
     implementation.write_text(implementation_text, encoding="utf-8", newline="\n")
-    # PlatformWin.cmake owns the Windows WebKit DLL source list. The common
-    # API directory is not an automatic source glob, so compile this C API
-    # translation unit explicitly into WebKit2.dll.
-    platform_win = source / "Source/WebKit/PlatformWin.cmake"
-    if not platform_win.is_file():
-        raise FileNotFoundError("WebKit Windows platform source list is missing.")
-    platform_text = platform_win.read_text(encoding="utf-8")
-    source_entry = "    UIProcess/API/C/WKNavigationActionRef.cpp"
-    if source_entry not in platform_text:
-        platform_anchor = "    UIProcess/API/C/WKViewportAttributes.cpp"
-        if platform_text.count(platform_anchor) != 1:
-            raise RuntimeError(
-                "PlatformWin.cmake no longer matches the expected WebKit API source insertion point."
-            )
-        platform_text = platform_text.replace(
-            platform_anchor, platform_anchor + "\n" + source_entry, 1
+    # WebKit's common C API translation units are enumerated in Sources.txt.
+    # PlatformWin.cmake contains only Windows-specific additions and must not
+    # be used as an insertion point for common UIProcess/API/C sources.
+    sources_list = source / "Source/WebKit/Sources.txt"
+    if not sources_list.is_file():
+        raise FileNotFoundError("WebKit common source list is missing.")
+    sources_text = sources_list.read_text(encoding="utf-8")
+    source_entry = "UIProcess/API/C/WKNavigationActionRef.cpp"
+    if not re.search(rf"(?m)^\\s*{re.escape(source_entry)}\\s*$", sources_text):
+        raise RuntimeError(
+            "WKNavigationActionRef.cpp is not present in WebKit Sources.txt; "
+            "the upstream source layout changed and must be reviewed."
         )
-        platform_win.write_text(platform_text, encoding="utf-8", newline="\n")
-        print("Added WKNavigationActionRef.cpp to the Windows WebKit2 source list.")
-    else:
-        print("Verified WKNavigationActionRef.cpp is compiled into WebKit2.dll.")
+    print("Verified WKNavigationActionRef.cpp is already part of WebKit's common source list.")
 
     print("Verified native navigation modifier/button getter implementations.")
 
