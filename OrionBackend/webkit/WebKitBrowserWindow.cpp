@@ -87,6 +87,19 @@
 #include <WebKit/WKScriptMessageRef.h>
 #include <WebKit/WKNavigationActionRef.h>
 
+// Orion's WebKit source patch extends the C API implementation, but upstream's
+// installed public-header list does not automatically export these declarations.
+enum {
+    kWKNavigationActionModifierControl = 1u << 0,
+    kWKNavigationActionModifierAlt = 1u << 1,
+    kWKNavigationActionModifierShift = 1u << 2,
+    kWKNavigationActionModifierWindows = 1u << 3,
+};
+extern "C" {
+WK_EXPORT uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action);
+WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef action);
+}
+
 #include "window/orion_webview_tabview_widgets/scripts/autofill_scripts.h"
 
 #include <WebKit/WKData.h>
