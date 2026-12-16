@@ -193,7 +193,7 @@ WK_EXPORT uint32_t WKNavigationActionGetButtonNumber(WKNavigationActionRef actio
         raise FileNotFoundError("WebKit common source list is missing.")
     sources_text = sources_list.read_text(encoding="utf-8")
     source_entry = "UIProcess/API/C/WKNavigationActionRef.cpp"
-    if not re.search(rf"(?m)^\\s*{re.escape(source_entry)}\\s*$", sources_text):
+    if not re.search(rf"(?m)^\s*{re.escape(source_entry)}\s*$", sources_text):
         raise RuntimeError(
             "WKNavigationActionRef.cpp is not present in WebKit Sources.txt; "
             "the upstream source layout changed and must be reviewed."
