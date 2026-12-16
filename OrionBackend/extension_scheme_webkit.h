@@ -1,6 +1,12 @@
 #pragma once
 
 #include <WebKit/WKBase.h>
+
+#if __has_include(<WebKit/WKURLSchemeHandlerRef.h>)
+#define ORION_WEBKIT_HAS_URL_SCHEME_HANDLER 1
+#else
+#define ORION_WEBKIT_HAS_URL_SCHEME_HANDLER 0
+#endif
 #include <core/webextensions/web_view.h>
 
 namespace orion {
