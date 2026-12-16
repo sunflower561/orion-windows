@@ -1123,6 +1123,7 @@ void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
     ReleaseDC(view, viewDC);
 
     if (!captured) {
+        DeleteObject(bitmap);
         m_client.snapshotTaken(nullptr, 0);
         return;
     }
