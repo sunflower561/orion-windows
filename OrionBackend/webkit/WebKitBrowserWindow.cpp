@@ -1222,6 +1222,12 @@ static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, HWN
     if (WKNavigationActionShouldPerformDownload(navigationAction))
         return false;
 
+    // Only associate native mouse input with a navigation that WebKit itself
+    // identifies as carrying an unconsumed user gesture. Script/timer
+    // navigations must never inherit a previous click's modifiers.
+    if (!WKNavigationActionHasUnconsumedUserGesture(navigationAction))
+        return false;
+
     uint32_t modifiers = 0;
     uint32_t button = 0;
     if (!consumeWebKitMouseClick(viewHwnd, modifiers, button))
