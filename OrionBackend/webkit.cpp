@@ -181,6 +181,32 @@ bool BrowserTabContainer::authCredentialsRequested(std::wstring host, int32_t po
 }
 
 
+// The public WebKit C API does not expose mouse modifiers on
+// WKNavigationAction. Capture the originating Win32 click on the WKView HWND
+// and consume it from the subsequent link-click navigation callback.
+struct WebKitMouseClick {
+    uint32_t modifiers { 0 };
+    uint32_t button { 0 }; // 1 = left, 2 = middle, 3 = right
+    ULONGLONG timestamp { 0 };
+};
+static std::unordered_map<HWND, WebKitMouseClick> s_lastWebKitMouseClick;
+
+bool consumeWebKitMouseClick(HWND hwnd, uint32_t& modifiers, uint32_t& button)
+{
+    auto it = s_lastWebKitMouseClick.find(hwnd);
+    if (it == s_lastWebKitMouseClick.end())
+        return false;
+
+    auto click = it->second;
+    s_lastWebKitMouseClick.erase(it);
+    if (GetTickCount64() - click.timestamp > 1500)
+        return false;
+
+    modifiers = click.modifiers;
+    button = click.button;
+    return true;
+}
+
 // Subclass proc that intercepts reserved browser shortcuts before WebKit processes them.
 // Reserved keys (e.g. Ctrl+T, Ctrl+W) are handled directly by the browser and never
 // forwarded to the web page, matching Chromium's PreHandleKeyboardEvent pattern.
@@ -191,10 +217,12 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
     if (msg == WM_LBUTTONDOWN || msg == WM_MBUTTONDOWN || msg == WM_RBUTTONDOWN)
     {
         uint32_t button = msg == WM_LBUTTONDOWN ? 1u : (msg == WM_MBUTTONDOWN ? 2u : 3u);
+        // WM_*BUTTONDOWN carries the exact Ctrl/Shift button-state snapshot.
+        // Alt is not represented in MK_* flags, so read it from the queue state.
         uint32_t modifiers = toVirtualKeyModifiers(
-            GetKeyState(VK_CONTROL) & 0x8000,
-            GetKeyState(VK_MENU)    & 0x8000,
-            GetKeyState(VK_SHIFT)   & 0x8000);
+            (wParam & MK_CONTROL) != 0,
+            GetKeyState(VK_MENU) & 0x8000,
+            (wParam & MK_SHIFT) != 0);
         s_lastWebKitMouseClick[hwnd] = { modifiers, button, GetTickCount64() };
     }
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
@@ -230,32 +258,6 @@ LRESULT CALLBACK ChildWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 std::list<BrowserTabContainer> temp_containers;
 std::unordered_map<HWND, std::shared_ptr<BrowserWindow>> temp_browserWindows;
-
-// The public WebKit C API does not expose mouse modifiers on
-// WKNavigationAction. Capture the originating Win32 click on the WKView HWND
-// and consume it from the subsequent link-click navigation callback.
-struct WebKitMouseClick {
-    uint32_t modifiers { 0 };
-    uint32_t button { 0 }; // 1 = left, 2 = middle, 3 = right
-    ULONGLONG timestamp { 0 };
-};
-static std::unordered_map<HWND, WebKitMouseClick> s_lastWebKitMouseClick;
-
-bool consumeWebKitMouseClick(HWND hwnd, uint32_t& modifiers, uint32_t& button)
-{
-    auto it = s_lastWebKitMouseClick.find(hwnd);
-    if (it == s_lastWebKitMouseClick.end())
-        return false;
-
-    auto click = it->second;
-    s_lastWebKitMouseClick.erase(it);
-    if (GetTickCount64() - click.timestamp > 1500)
-        return false;
-
-    modifiers = click.modifiers;
-    button = click.button;
-    return true;
-}
 
 // Effective UI appearance for prefers-color-scheme; swept over live views on
 // change and applied to each new view at creation.
