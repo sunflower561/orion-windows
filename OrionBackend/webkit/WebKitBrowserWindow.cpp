@@ -1152,7 +1152,6 @@ void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
     CLSID jpegClsid { };
     IStream* stream = nullptr;
     if (!findJpegEncoder(jpegClsid) || FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream))) {
-        DeleteObject(bitmap);
         m_client.snapshotTaken(nullptr, 0);
         return;
     }
