@@ -1214,9 +1214,7 @@ void WebKitBrowserWindow::faviconScriptCompleted(WKTypeRef result, WKErrorRef er
 // following the same gesture mapping as the macOS and GTK Orion ports plus
 // Windows-convention Shift+click. Plain clicks return false and navigate
 // normally; Alt+click keeps its download meaning.
-// Implemented by webkit.cpp: captures native input before WebKit handles it.
-
-
+// Native mouse input is read directly from WKNavigationAction.
 static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, int32_t& disposition)
 {
     if (WKNavigationActionShouldPerformDownload(navigationAction))
