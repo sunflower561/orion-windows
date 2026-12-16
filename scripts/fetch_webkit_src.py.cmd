@@ -122,6 +122,7 @@ enum {
     kWKNavigationActionModifierControl = 1u << 0,
     kWKNavigationActionModifierAlt = 1u << 1,
     kWKNavigationActionModifierShift = 1u << 2,
+    kWKNavigationActionModifierWindows = 1u << 3,
 };
 // 0 = none, 1 = left, 2 = middle, 3 = right, 4 = back, 5 = forward.
 WK_EXPORT uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action);
@@ -161,6 +162,8 @@ uint32_t WKNavigationActionGetModifierFlags(WKNavigationActionRef action)
         flags |= kWKNavigationActionModifierAlt;
     if (modifiers.contains(WebKit::WebEventModifier::ShiftKey))
         flags |= kWKNavigationActionModifierShift;
+    if (modifiers.contains(WebKit::WebEventModifier::MetaKey))
+        flags |= kWKNavigationActionModifierWindows;
     return flags;
 }
 
