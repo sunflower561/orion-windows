@@ -2,7 +2,6 @@
 #include "engine_impl.h"
 
 #include <commctrl.h>
-#include <mutex>
 #pragma comment(lib, "comctl32.lib")
 
 #include "webkit/BrowserWindow.h"
@@ -182,43 +181,6 @@ bool BrowserTabContainer::authCredentialsRequested(std::wstring host, int32_t po
 }
 
 
-// The public WebKit C API does not expose mouse modifiers on
-// WKNavigationAction. Capture the originating Win32 click on the WKView HWND
-// and consume it from the subsequent link-click navigation callback.
-struct WebKitMouseClick {
-    uint32_t modifiers { 0 };
-    uint32_t button { 0 }; // 1 = left, 2 = middle, 3 = right
-    ULONGLONG timestamp { 0 };
-    POINT screenPoint { };
-};
-static std::unordered_map<HWND, WebKitMouseClick> s_lastWebKitMouseClick;
-static std::mutex s_webKitMouseClickMutex;
-
-bool consumeWebKitMouseClick(HWND hwnd, uint32_t& modifiers, uint32_t& button)
-{
-    WebKitMouseClick click;
-    {
-        std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
-        auto it = s_lastWebKitMouseClick.find(hwnd);
-        if (it == s_lastWebKitMouseClick.end())
-            return false;
-        click = it->second;
-        s_lastWebKitMouseClick.erase(it);
-    }
-
-    // Chromium/WebKit carry the input event through the navigation pipeline
-    // instead of relying on a long-lived "last click" cache. The Windows C API
-    // does not expose those fields on WKNavigationAction, so this bridge uses a
-    // short 250 ms hand-off window; the navigation callback additionally checks
-    // WKNavigationActionHasUnconsumedUserGesture before consuming the record.
-    if (GetTickCount64() - click.timestamp > 250)
-        return false;
-
-    modifiers = click.modifiers;
-    button = click.button;
-    return true;
-}
-
 // Subclass proc that intercepts reserved browser shortcuts before WebKit processes them.
 // Reserved keys (e.g. Ctrl+T, Ctrl+W) are handled directly by the browser and never
 // forwarded to the web page, matching Chromium's PreHandleKeyboardEvent pattern.
@@ -226,22 +188,6 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
     HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
     UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
-    if (msg == WM_LBUTTONUP || msg == WM_MBUTTONUP || msg == WM_RBUTTONUP)
-    {
-        uint32_t button = msg == WM_LBUTTONUP ? 1u : (msg == WM_MBUTTONUP ? 2u : 3u);
-        // WM_*BUTTONDOWN carries the exact Ctrl/Shift button-state snapshot.
-        // Alt is not represented in MK_* flags, so read it from the queue state.
-        uint32_t modifiers = toVirtualKeyModifiers(
-            (wParam & MK_CONTROL) != 0,
-            GetKeyState(VK_MENU) & 0x8000,
-            (wParam & MK_SHIFT) != 0);
-        POINT screenPoint { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-        ClientToScreen(hwnd, &screenPoint);
-        {
-            std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
-            s_lastWebKitMouseClick[hwnd] = { modifiers, button, GetTickCount64(), screenPoint };
-        }
-    }
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
     {
         auto* container = reinterpret_cast<BrowserTabContainer*>(dwRefData);
@@ -253,13 +199,8 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
         if (container->reservedKeyEvent(vkCode, modifiers))
             return 0;
     }
-    if (msg == WM_NCDESTROY) {
-        {
-            std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
-            s_lastWebKitMouseClick.erase(hwnd);
-        }
+    if (msg == WM_NCDESTROY)
         RemoveWindowSubclass(hwnd, ReservedKeySubclassProc, uIdSubclass);
-    }
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
 
