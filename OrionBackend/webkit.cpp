@@ -206,11 +206,12 @@ bool consumeWebKitMouseClick(HWND hwnd, uint32_t& modifiers, uint32_t& button)
         s_lastWebKitMouseClick.erase(it);
     }
 
-    POINT currentPoint { };
-    if (GetTickCount64() - click.timestamp > 500 ||
-        !GetCursorPos(&currentPoint) ||
-        abs(currentPoint.x - click.screenPoint.x) > 24 ||
-        abs(currentPoint.y - click.screenPoint.y) > 24)
+    // Chromium/WebKit carry the input event through the navigation pipeline
+    // instead of relying on a long-lived "last click" cache. The Windows C API
+    // does not expose those fields on WKNavigationAction, so this bridge uses a
+    // short 250 ms hand-off window; the navigation callback additionally checks
+    // WKNavigationActionHasUnconsumedUserGesture before consuming the record.
+    if (GetTickCount64() - click.timestamp > 250)
         return false;
 
     modifiers = click.modifiers;
@@ -225,17 +226,17 @@ static LRESULT CALLBACK ReservedKeySubclassProc(
     HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
     UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
-    if (msg == WM_LBUTTONDOWN || msg == WM_MBUTTONDOWN || msg == WM_RBUTTONDOWN)
+    if (msg == WM_LBUTTONUP || msg == WM_MBUTTONUP || msg == WM_RBUTTONUP)
     {
-        uint32_t button = msg == WM_LBUTTONDOWN ? 1u : (msg == WM_MBUTTONDOWN ? 2u : 3u);
+        uint32_t button = msg == WM_LBUTTONUP ? 1u : (msg == WM_MBUTTONUP ? 2u : 3u);
         // WM_*BUTTONDOWN carries the exact Ctrl/Shift button-state snapshot.
         // Alt is not represented in MK_* flags, so read it from the queue state.
         uint32_t modifiers = toVirtualKeyModifiers(
             (wParam & MK_CONTROL) != 0,
             GetKeyState(VK_MENU) & 0x8000,
             (wParam & MK_SHIFT) != 0);
-        POINT screenPoint { };
-        GetCursorPos(&screenPoint);
+        POINT screenPoint { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        ClientToScreen(hwnd, &screenPoint);
         {
             std::lock_guard<std::mutex> lock(s_webKitMouseClickMutex);
             s_lastWebKitMouseClick[hwnd] = { modifiers, button, GetTickCount64(), screenPoint };
