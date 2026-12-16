@@ -1123,11 +1123,14 @@ void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
     ReleaseDC(view, viewDC);
 
     if (!captured) {
-        DeleteObject(bitmap);
         m_client.snapshotTaken(nullptr, 0);
         return;
     }
 
+    struct BitmapHandle {
+        HBITMAP value;
+        ~BitmapHandle() { if (value) DeleteObject(value); }
+    } bitmapOwner { bitmap };
     Gdiplus::Bitmap source(bitmap, nullptr);
     const int outputWidth = maxPixelWidth > 0 ? (std::min)(width, maxPixelWidth) : width;
     const int outputHeight = outputWidth == width ? height :
@@ -1139,7 +1142,6 @@ void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
         Gdiplus::Graphics graphics(&resized);
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         if (graphics.DrawImage(&source, 0, 0, outputWidth, outputHeight) != Gdiplus::Ok) {
-            DeleteObject(bitmap);
             m_client.snapshotTaken(nullptr, 0);
             return;
         }
@@ -1179,7 +1181,6 @@ void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
     }
 
     stream->Release();
-    DeleteObject(bitmap);
     if (jpegBytes.empty())
         m_client.snapshotTaken(nullptr, 0);
     else
@@ -1873,7 +1874,7 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
     // nullptr cancels WebKit's linked-page creation.
     if (WKNavigationActionGetNavigationType(navigationAction) == kWKFrameNavigationTypeLinkClicked) {
         int32_t disposition;
-        if (linkClickOpenDisposition(navigationAction, disposition)) {
+        if (linkClickOpenDisposition(navigationAction, thisWindow.hwnd(), disposition)) {
             if (OpenURLCallback cb = getOpenURLCallback()) {
                 openNavigationActionURL(navigationAction, thisWindow.m_hMainWnd, disposition, cb);
                 return nullptr;
