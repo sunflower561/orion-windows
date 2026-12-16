@@ -95,6 +95,11 @@
 #include <memory>
 #include <sstream>
 #include <vector>
+#include <mutex>
+#include <limits>
+#include <gdiplus.h>
+
+#pragma comment(lib, "gdiplus.lib")
 
 std::wstring createString(WKURLRef wkURL)
 {
@@ -1049,17 +1054,136 @@ void WebKitBrowserWindow::extractFavicon(WKPageRef page, const void* clientInfo)
 }
 
 // ---------------------------------------------------------------------------
-// Tab snapshot capture — visible-viewport JPEG via the Kagi-fork
-// WKPageTakeSnapshotData C API; the bytes are delivered through the
-// client's snapshotTaken callback.
+// Tab snapshot capture — visible viewport from the native WKView HWND.
+// This uses Win32 + GDI+ only; no Kagi-private WebKit snapshot API.
 // ---------------------------------------------------------------------------
+
+static bool findJpegEncoder(CLSID& clsid)
+{
+    UINT count = 0;
+    UINT bytes = 0;
+    if (Gdiplus::GetImageEncodersSize(&count, &bytes) != Gdiplus::Ok || !bytes)
+        return false;
+
+    std::vector<BYTE> buffer(bytes);
+    auto* encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
+    if (Gdiplus::GetImageEncoders(count, bytes, encoders) != Gdiplus::Ok)
+        return false;
+
+    for (UINT i = 0; i < count; ++i) {
+        if (encoders[i].MimeType && wcscmp(encoders[i].MimeType, L"image/jpeg") == 0) {
+            clsid = encoders[i].Clsid;
+            return true;
+        }
+    }
+    return false;
+}
 
 void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
 {
-    // The public WebKit C API does not expose the Kagi fork's snapshot-data
-    // function. Report an unavailable snapshot instead of calling a private API.
-    (void)maxPixelWidth;
-    m_client.snapshotTaken(nullptr, 0);
+    static std::once_flag gdiplusOnce;
+    static ULONG_PTR gdiplusToken = 0;
+    std::call_once(gdiplusOnce, [] {
+        Gdiplus::GdiplusStartupInput startupInput;
+        Gdiplus::GdiplusStartup(&gdiplusToken, &startupInput, nullptr);
+    });
+
+    HWND view = hwnd();
+    RECT clientRect { };
+    if (!gdiplusToken || !IsWindow(view) || !IsWindowVisible(view) ||
+        IsIconic(GetAncestor(view, GA_ROOT)) || !GetClientRect(view, &clientRect)) {
+        m_client.snapshotTaken(nullptr, 0);
+        return;
+    }
+
+    const int width = clientRect.right - clientRect.left;
+    const int height = clientRect.bottom - clientRect.top;
+    if (width <= 0 || height <= 0) {
+        m_client.snapshotTaken(nullptr, 0);
+        return;
+    }
+
+    HDC viewDC = GetDC(view);
+    HDC memoryDC = viewDC ? CreateCompatibleDC(viewDC) : nullptr;
+    HBITMAP bitmap = viewDC ? CreateCompatibleBitmap(viewDC, width, height) : nullptr;
+    if (!viewDC || !memoryDC || !bitmap) {
+        if (bitmap) DeleteObject(bitmap);
+        if (memoryDC) DeleteDC(memoryDC);
+        if (viewDC) ReleaseDC(view, viewDC);
+        m_client.snapshotTaken(nullptr, 0);
+        return;
+    }
+
+    HGDIOBJ previousBitmap = SelectObject(memoryDC, bitmap);
+    BOOL captured = PrintWindow(view, memoryDC, PW_CLIENTONLY);
+    if (!captured)
+        captured = BitBlt(memoryDC, 0, 0, width, height, viewDC, 0, 0, SRCCOPY | CAPTUREBLT);
+    SelectObject(memoryDC, previousBitmap);
+    DeleteDC(memoryDC);
+    ReleaseDC(view, viewDC);
+
+    if (!captured) {
+        DeleteObject(bitmap);
+        m_client.snapshotTaken(nullptr, 0);
+        return;
+    }
+
+    Gdiplus::Bitmap source(bitmap, nullptr);
+    const int outputWidth = maxPixelWidth > 0 ? (std::min)(width, maxPixelWidth) : width;
+    const int outputHeight = outputWidth == width ? height :
+        (std::max)(1, static_cast<int>((static_cast<int64_t>(height) * outputWidth) / width));
+
+    Gdiplus::Bitmap resized(outputWidth, outputHeight, PixelFormat24bppRGB);
+    Gdiplus::Bitmap* output = &source;
+    if (outputWidth != width) {
+        Gdiplus::Graphics graphics(&resized);
+        graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        if (graphics.DrawImage(&source, 0, 0, outputWidth, outputHeight) != Gdiplus::Ok) {
+            DeleteObject(bitmap);
+            m_client.snapshotTaken(nullptr, 0);
+            return;
+        }
+        output = &resized;
+    }
+
+    CLSID jpegClsid { };
+    IStream* stream = nullptr;
+    if (!findJpegEncoder(jpegClsid) || FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream))) {
+        DeleteObject(bitmap);
+        m_client.snapshotTaken(nullptr, 0);
+        return;
+    }
+
+    ULONG quality = 88;
+    Gdiplus::EncoderParameters encoderParameters { };
+    encoderParameters.Count = 1;
+    encoderParameters.Parameter[0].Guid = Gdiplus::EncoderQuality;
+    encoderParameters.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
+    encoderParameters.Parameter[0].NumberOfValues = 1;
+    encoderParameters.Parameter[0].Value = &quality;
+
+    std::vector<uint8_t> jpegBytes;
+    if (output->Save(stream, &jpegClsid, &encoderParameters) == Gdiplus::Ok) {
+        STATSTG stats { };
+        LARGE_INTEGER start { };
+        if (SUCCEEDED(stream->Stat(&stats, STATFLAG_NONAME)) &&
+            stats.cbSize.QuadPart > 0 &&
+            stats.cbSize.QuadPart <= (std::numeric_limits<int32_t>::max)() &&
+            SUCCEEDED(stream->Seek(start, STREAM_SEEK_SET, nullptr))) {
+            jpegBytes.resize(static_cast<size_t>(stats.cbSize.QuadPart));
+            ULONG bytesRead = 0;
+            if (FAILED(stream->Read(jpegBytes.data(), static_cast<ULONG>(jpegBytes.size()), &bytesRead)) ||
+                bytesRead != jpegBytes.size())
+                jpegBytes.clear();
+        }
+    }
+
+    stream->Release();
+    DeleteObject(bitmap);
+    if (jpegBytes.empty())
+        m_client.snapshotTaken(nullptr, 0);
+    else
+        m_client.snapshotTaken(jpegBytes.data(), static_cast<int32_t>(jpegBytes.size()));
 }
 
 void WebKitBrowserWindow::didFinishNavigation(WKPageRef page, WKNavigationRef, WKTypeRef, const void* clientInfo)
