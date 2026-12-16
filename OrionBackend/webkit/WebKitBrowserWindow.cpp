@@ -1215,23 +1215,28 @@ void WebKitBrowserWindow::faviconScriptCompleted(WKTypeRef result, WKErrorRef er
 // Windows-convention Shift+click. Plain clicks return false and navigate
 // normally; Alt+click keeps its download meaning.
 // Implemented by webkit.cpp: captures native input before WebKit handles it.
-extern bool consumeWebKitMouseClick(HWND, uint32_t&, uint32_t&);
 
-static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, HWND viewHwnd, int32_t& disposition)
+
+static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, int32_t& disposition)
 {
     if (WKNavigationActionShouldPerformDownload(navigationAction))
         return false;
 
-    // Only associate native mouse input with a navigation that WebKit itself
-    // identifies as carrying an unconsumed user gesture. Script/timer
-    // navigations must never inherit a previous click's modifiers.
+    // WebKit carries the originating native event through NavigationAction.
+    // Read it directly here; no HWND subclass, timestamp cache or coordinate
+    // matching is needed, and script/timer navigations cannot inherit a click.
     if (!WKNavigationActionHasUnconsumedUserGesture(navigationAction))
         return false;
 
+    const uint32_t webKitModifiers = WKNavigationActionGetModifierFlags(navigationAction);
+    const uint32_t button = WKNavigationActionGetButtonNumber(navigationAction);
     uint32_t modifiers = 0;
-    uint32_t button = 0;
-    if (!consumeWebKitMouseClick(viewHwnd, modifiers, button))
-        return false;
+    if (webKitModifiers & kWKNavigationActionModifierControl)
+        modifiers |= VirtualKeyModifiers::Control;
+    if (webKitModifiers & kWKNavigationActionModifierAlt)
+        modifiers |= VirtualKeyModifiers::Menu;
+    if (webKitModifiers & kWKNavigationActionModifierShift)
+        modifiers |= VirtualKeyModifiers::Shift;
 
     // Match Chromium's native disposition rules used by the CEF engine:
     // middle/Ctrl-click opens a background tab; Ctrl+Shift opens foreground;
@@ -1271,7 +1276,7 @@ void WebKitBrowserWindow::decidePolicyForNavigationAction(WKPageRef page, WKNavi
     // gates so links inside subframes divert too.
     if (navType == kWKFrameNavigationTypeLinkClicked) {
         int32_t disposition;
-        if (linkClickOpenDisposition(navigationAction, thisWindow.hwnd(), disposition)) {
+        if (linkClickOpenDisposition(navigationAction, disposition)) {
             if (OpenURLCallback cb = getOpenURLCallback()) {
                 openNavigationActionURL(navigationAction, thisWindow.m_hMainWnd, disposition, cb);
                 WKFramePolicyListenerIgnore(listener);
@@ -1886,7 +1891,7 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
     // nullptr cancels WebKit's linked-page creation.
     if (WKNavigationActionGetNavigationType(navigationAction) == kWKFrameNavigationTypeLinkClicked) {
         int32_t disposition;
-        if (linkClickOpenDisposition(navigationAction, thisWindow.hwnd(), disposition)) {
+        if (linkClickOpenDisposition(navigationAction, disposition)) {
             if (OpenURLCallback cb = getOpenURLCallback()) {
                 openNavigationActionURL(navigationAction, thisWindow.m_hMainWnd, disposition, cb);
                 return nullptr;
