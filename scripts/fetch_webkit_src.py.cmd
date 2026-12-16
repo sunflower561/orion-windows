@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPOSITORY = "https://github.com/WebKit/WebKit.git"
+ORION_PORT_PATCH_REVISION = "2"
 API_COMMITS = "https://api.github.com/repos/WebKit/WebKit/commits"
 DOWNLOADS = Path("external/vcpkg/downloads")
 REF_FILE = Path("ports/webkit-win/WEBKIT_REF")
@@ -297,16 +298,20 @@ def main() -> int:
         DOWNLOADS.mkdir(parents=True, exist_ok=True)
         REF_FILE.write_text(ref + "\n", encoding="ascii", newline="\n")
         port_manifest = json.loads(PORT_MANIFEST.read_text(encoding="utf-8"))
-        if port_manifest.get("version-string") != ref:
-            port_manifest["version-string"] = ref
+        port_version = f"{ref}-orion-win-input-api-{ORION_PORT_PATCH_REVISION}"
+        if port_manifest.get("version-string") != port_version:
+            port_manifest["version-string"] = port_version
             PORT_MANIFEST.write_text(
                 json.dumps(port_manifest, indent=2) + "\n",
                 encoding="utf-8",
                 newline="\n",
             )
-            print(f"Updated WebKit vcpkg ABI identity: {ref}")
+            print(
+                "Updated WebKit vcpkg ABI identity: "
+                f"{port_version} (upstream source {ref})"
+            )
         else:
-            print(f"WebKit vcpkg ABI identity already matches: {ref}")
+            print(f"WebKit vcpkg ABI identity already matches: {port_version}")
     except (OSError, json.JSONDecodeError) as error:
         print(f"Unable to update WebKit source identity: {error}", file=sys.stderr)
         return 1
