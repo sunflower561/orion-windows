@@ -474,7 +474,7 @@ WebKitBrowserWindow::WebKitBrowserWindow(BrowserWindowClient& client, WKPageConf
     fullScreenClient.beganEnterFullScreen = beganEnterFullScreen;
     fullScreenClient.exitFullScreen = exitFullScreen;
     fullScreenClient.beganExitFullScreen = beganExitFullScreen;
-    WKPageSetFullScreenClient(page, &fullScreenClient.base);
+    WKPageSetFullScreenClientForTesting(page, &fullScreenClient.base);
 
     WKPageContextMenuClientV3 contextMenuClient = { };
     contextMenuClient.base.version = 3;
@@ -1056,24 +1056,10 @@ void WebKitBrowserWindow::extractFavicon(WKPageRef page, const void* clientInfo)
 
 void WebKitBrowserWindow::takeSnapshot(int32_t maxPixelWidth)
 {
-    auto page = WKViewGetPage(m_view.get());
-    // The context holds only a weak reference: the window (and its client)
-    // may be destroyed before the async result arrives.
-    auto* context = new std::weak_ptr<BrowserWindow>(shared_from_this());
-    WKPageTakeSnapshotData(page, maxPixelWidth, /*jpegQuality=*/60,
-        context, [](WKDataRef data, WKErrorRef, void* ctx) {
-            std::unique_ptr<std::weak_ptr<BrowserWindow>> weak(
-                static_cast<std::weak_ptr<BrowserWindow>*>(ctx));
-            std::shared_ptr<BrowserWindow> window = weak->lock();
-            if (!window)
-                return;
-            auto& client = static_cast<WebKitBrowserWindow&>(*window).client();
-            size_t size = data ? WKDataGetSize(data) : 0;
-            if (size)
-                client.snapshotTaken(WKDataGetBytes(data), static_cast<int32_t>(size));
-            else
-                client.snapshotTaken(nullptr, 0);
-        });
+    // The public WebKit C API does not expose the Kagi fork's snapshot-data
+    // function. Report an unavailable snapshot instead of calling a private API.
+    (void)maxPixelWidth;
+    m_client.snapshotTaken(nullptr, 0);
 }
 
 void WebKitBrowserWindow::didFinishNavigation(WKPageRef page, WKNavigationRef, WKTypeRef, const void* clientInfo)
@@ -1108,19 +1094,11 @@ static bool linkClickOpenDisposition(WKNavigationActionRef navigationAction, int
     if (WKNavigationActionShouldPerformDownload(navigationAction))
         return false;
 
-    WKEventModifiers modifiers = WKNavigationActionGetModifiers(navigationAction);
-    WKEventMouseButton button = WKNavigationActionGetMouseButton(navigationAction);
-    bool ctrl = modifiers & kWKEventModifiersControlKey;
-    bool shift = modifiers & kWKEventModifiersShiftKey;
-
-    if (ctrl || button == kWKEventMouseButtonMiddleButton) {
-        disposition = shift ? OpenDisposition::NewForegroundTab : OpenDisposition::NewBackgroundTab;
-        return true;
-    }
-    if (shift && button == kWKEventMouseButtonLeftButton) {
-        disposition = OpenDisposition::NewWindow;
-        return true;
-    }
+    // Public WKNavigationActionRef does not expose modifier keys or mouse
+    // buttons. Keep ordinary navigation intact; modifier-click routing needs
+    // a supported event API before it can be enabled.
+    (void)navigationAction;
+    (void)disposition;
     return false;
 }
 
@@ -1201,7 +1179,7 @@ void WebKitBrowserWindow::decidePolicyForNavigationResponse(WKPageRef, WKNavigat
     //     empty-body download on a success status is left alone.
     auto statusCode = WKURLResponseHTTPStatusCode(response.get());
     bool emptyErrorBody = statusCode >= 400
-        && WKURLResponseGetExpectedContentLength64(response.get()) == 0;
+        && WKURLResponseGetExpectedContentLength(response.get()) == 0;
     if (WKNavigationResponseCanShowMIMEType(navigationResponse) || !isMainFrame
         || statusCode == 204 || statusCode == 0 || emptyErrorBody)
         WKFramePolicyListenerUse(listener);
@@ -1618,7 +1596,7 @@ WKStringRef WebKitBrowserWindow::downloadDecideDestinationWithResponse(WKDownloa
 
     bool askUser = bridgeShouldAskDownloadLocation(ctx->profileId);
 
-    int64_t contentLength = static_cast<int64_t>(WKURLResponseGetExpectedContentLength64(response));
+    int64_t contentLength = static_cast<int64_t>(WKURLResponseGetExpectedContentLength(response));
 
     auto destPath = folderPath + L"\\" + filename;
 
