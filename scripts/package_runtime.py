@@ -12,6 +12,7 @@ REQUIRED = (
  "engines/webkit/WebKitNetworkProcess.exe", "engines/webkit/WebKitGPUProcess.exe",
  "engines/webkit/MiniBrowserInjectedBundle.dll",
  "engines/blink/OrionEngineB.dll", "engines/blink/libcef.dll",
+ "engines/blink/d3dcompiler_47.dll",
  "engines/blink/icudtl.dat", "engines/blink/chrome_100_percent.pak",
  "engines/blink/chrome_200_percent.pak", "engines/blink/resources.pak",
 )
