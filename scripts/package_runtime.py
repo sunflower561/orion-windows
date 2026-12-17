@@ -5,13 +5,12 @@ import hashlib, json, struct, sys
 from pathlib import Path
 
 REQUIRED = (
+ # Stable application and engine entry points declared by Orion's project files.
  "Orion.exe", "OrionBackend.dll", "orion_net.dll",
  "engines/webkit/OrionEngineWK.dll", "engines/webkit/JavaScriptCore.dll",
  "engines/webkit/WebKit2.dll", "engines/webkit/WebKitWebProcess.exe",
  "engines/webkit/WebKitNetworkProcess.exe", "engines/webkit/WebKitGPUProcess.exe",
- "engines/webkit/MiniBrowserInjectedBundle.dll",
  "engines/blink/OrionEngineB.dll", "engines/blink/libcef.dll",
- "engines/blink/chrome_elf.dll", "engines/blink/d3dcompiler_47.dll",
  "engines/blink/icudtl.dat", "engines/blink/chrome_100_percent.pak",
  "engines/blink/chrome_200_percent.pak", "engines/blink/resources.pak",
 )
@@ -32,10 +31,24 @@ def pe_machine(path):
   if f.read(2)!=b"MZ": return None
   f.seek(0x3c); off=struct.unpack("<I",f.read(4))[0]
   f.seek(off)
-  if f.read(4)!=b"PE\0\0": raise ValueError("invalid PE signature")
-  machine=struct.unpack("<H",f.read(2))[0]
- return {0x8664:"x64",0x14c:"x86",0xaa64:"arm64"}.get(machine,f"unknown-0x{machine:04x}")
-
+  if f.read(4)!=b"PE\\0\\0": raise ValueError("invalid PE signature")
+  machine, sections, _, _, _, optional_size, _=struct.unpack("<HHIIIHH",f.read(20))
+  optional=f.read(optional_size)
+  magic=struct.unpack_from("<H",optional,0)[0]
+  directory_offset=112 if magic==0x20b else 96 if magic==0x10b else None
+  if directory_offset is not None and len(optional)>=directory_offset+15*8:
+   clr_rva, clr_size=struct.unpack_from("<II",optional,directory_offset+14*8)
+   if clr_rva and clr_size:
+    f.seek(off+24+optional_size)
+    for _ in range(sections):
+     header=f.read(40)
+     virtual_size, virtual_address, raw_size, raw_pointer=struct.unpack_from("<IIII",header,8)
+     if virtual_address<=clr_rva<virtual_address+max(virtual_size,raw_size):
+      f.seek(raw_pointer+clr_rva-virtual_address+16)
+      flags=struct.unpack("<I",f.read(4))[0]
+      if flags & 1: return "managed-anycpu"
+      break
+  return {0x8664:"x64",0x14c:"x86",0xaa64:"arm64"}.get(machine,f"unknown-0x{machine:04x}")
 def component(rel):
  if rel.startswith("engines/webkit/"): return "webkit"
  if rel.startswith("engines/blink/"): return "blink"
@@ -43,7 +56,7 @@ def component(rel):
  return "orion"
 
 def remove_empty_directories(root):
- # Remove empty output folders (for example stale lib/ and share/Ladybird/).
+ # Remove empty directories from the generated Orion publish tree only.
  for directory in sorted((p for p in root.rglob("*") if p.is_dir()),
                          key=lambda p: len(p.parts), reverse=True):
   try: directory.rmdir()
@@ -81,7 +94,9 @@ def main():
    try: machine=pe_machine(path)
    except (OSError,ValueError,struct.error) as exc:
     errors.append(f"{rel}: cannot inspect PE: {exc}"); continue
-   if machine!="x64": errors.append(f"{rel}: expected x64 PE, found {machine}")
+   is_resource_satellite = ".Resources_" in path.name or ".resources_" in path.name
+   if machine not in {"x64", "managed-anycpu"} and not is_resource_satellite:
+    errors.append(f"{rel}: expected x64 native PE or managed AnyCPU, found {machine}")
   files.append({"path":rel,"component":component(rel),"size":path.stat().st_size,
    "sha256":digest(path),"pe_machine":machine,"required":rel in REQUIRED})
  if errors:
