@@ -227,6 +227,42 @@ jobs:
         restore-keys: |
           vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
+    # Cached downloads can contain absolute host-tool paths from the separate WebKit runner.
+    # Reinstall Ruby/Perl here and rewrite the paths for this runner.
+    - name: Install Ruby required by WebKit code generators
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+
+    - name: Install Perl required by WebKit code generators
+      uses: shogo82148/actions-setup-perl@v1
+      with:
+        perl-version: '5'
+        distribution: strawberry
+
+    - name: Refresh WebKit host-tool paths for this runner
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $downloads = Join-Path $env:GITHUB_WORKSPACE "external/vcpkg/downloads"
+        New-Item -ItemType Directory -Force -Path $downloads | Out-Null
+        foreach ($tool in @("ruby", "perl")) {
+          $executable = (Get-Command $tool -ErrorAction Stop).Source
+          if (!(Test-Path -LiteralPath $executable)) { throw "WebKit host tool '$tool' does not exist: $executable" }
+          if ($tool -eq "ruby") {
+            $version = (& $executable -e 'print RUBY_VERSION').Trim()
+            if ($LASTEXITCODE -ne 0 -or [version]$version -lt [version]'2.5') { throw "Invalid WebKit Ruby: $version ($executable)" }
+          } else {
+            $version = (& $executable -e 'print $^V').Trim()
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($version)) { throw "Invalid WebKit Perl: $version ($executable)" }
+          }
+          $pathFile = Join-Path $downloads "orion-$tool-path.txt"
+          [System.IO.File]::WriteAllText($pathFile, $executable.Replace('\', '/'), [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Verified runner-local WebKit $tool $version ($executable)"
+        }
+
     - name: Restore or build missing ABI-matched vcpkg packages
       shell: cmd
       run: call vcpkg.cmd install --x-wait-for-lock
