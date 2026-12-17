@@ -397,7 +397,7 @@ def cmd_setup():
     # been changed to official/source, preserve them.  A local builder who
     # runs VS (which triggers `cef.py.cmd setup`) should not have their junctions
     # wiped.  To switch away, they run `cef.py.cmd switch official/source`.
-    if installed == "local:source" and _is_local_junction():
+    if kind == "source" and installed == "local:source" and _is_local_junction():
         wrapper_ok = _check_wrapper_libs("source")
         if wrapper_ok:
             print("CEF linked to local source build, skipping setup.")
