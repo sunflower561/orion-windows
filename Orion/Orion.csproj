@@ -158,8 +158,8 @@
        orion_net → libcurl chain). Explicit list, not a wildcard: a missing
        file must fail the build here rather than surface later as a
        DllNotFoundException at startup. Engine-specific binaries live in
-       engines\webkit\ and engines\blink\ — both engines ship libEGL.dll /
-       libGLESv2.dll, so a flat layout would collide. -->
+       engines\webkit\ and engines\blink\. WebKit ships its own ANGLE DLLs;
+       current CEF stable builds may omit the legacy ANGLE stub DLLs. -->
   <ItemGroup>
     <None Include="..\x64\$(NativeConfiguration)\OrionBackend.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
