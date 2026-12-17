@@ -42,11 +42,19 @@ def component(rel):
  if rel.startswith("Data/"): return "application-data"
  return "orion"
 
+def remove_empty_directories(root):
+ # Remove empty output folders (for example stale lib/ and share/Ladybird/).
+ for directory in sorted((p for p in root.rglob("*") if p.is_dir()),
+                         key=lambda p: len(p.parts), reverse=True):
+  try: directory.rmdir()
+  except OSError: pass
+
 def main():
  if len(sys.argv)!=2:
   print(f"usage: {sys.argv[0]} <publish-dir>"); return 2
  root=Path(sys.argv[1]).resolve()
  if not root.is_dir(): print(f"ERROR: missing publish directory: {root}"); return 1
+ remove_empty_directories(root)
  errors=[]
  for rel in REQUIRED:
   if not (root/rel).is_file(): errors.append(f"missing required runtime file: {rel}")
