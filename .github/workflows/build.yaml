@@ -235,14 +235,31 @@ jobs:
             Start-Sleep -Seconds (5 * $attempt)
           }
         }
-        $stable = $index.windows64.versions |
-          Where-Object {
-            $_.channel -eq "stable" -and
-            (@($_.files | Where-Object { $_.type -eq "standard" }).Count -gt 0)
-          } |
-          Select-Object -First 1
-        if (!$stable -or [string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
-          throw "Spotify CEF index has no stable Windows x64 standard distribution."
+        $stableCandidates = @(
+          $index.windows64.versions |
+            Where-Object {
+              $_.channel -eq "stable" -and
+              (@($_.files | Where-Object {
+                $_.type -eq "standard" -and
+                ![string]::IsNullOrWhiteSpace([string]$_.name) -and
+                ![string]::IsNullOrWhiteSpace([string]$_.sha1)
+              }).Count -gt 0)
+            } |
+            ForEach-Object {
+              $numericVersion = ([string]$_.cef_version -split '\\+', 2)[0]
+              $parsedVersion = $null
+              if ([version]::TryParse($numericVersion, [ref]$parsedVersion)) {
+                [pscustomobject]@{ Entry = $_; Version = $parsedVersion }
+              }
+            } |
+            Sort-Object Version -Descending
+        )
+        if ($stableCandidates.Count -eq 0) {
+          throw "Spotify CEF index has no valid stable Windows x64 standard distribution."
+        }
+        $stable = $stableCandidates[0].Entry
+        if ([string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
+          throw "Newest stable CEF entry has no version."
         }
         $standard = $stable.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
         if ([string]::IsNullOrWhiteSpace([string]$standard.name) -or
