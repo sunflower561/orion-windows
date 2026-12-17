@@ -191,6 +191,242 @@ jobs:
     - uses: actions/checkout@v6
       with:
         ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+    - name: Record selected source commit
+      id: source
+      shell: pwsh
+      run: |
+        $sha = (git rev-parse HEAD).Trim()
+        if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}
+    - name: Require identical MSVC toolset across both build jobs
+      shell: pwsh
+      env:
+        WEBKIT_MSVC_VERSION: ${{ needs.build-webkit.outputs.msvc-version }}
+        ORION_MSVC_VERSION: ${{ steps.setup.outputs.msvc-version }}
+      run: |
+        if ([string]::IsNullOrWhiteSpace($env:WEBKIT_MSVC_VERSION)) { throw 'WebKit job did not publish its MSVC toolset version.' }
+        if ($env:WEBKIT_MSVC_VERSION -cne $env:ORION_MSVC_VERSION) {
+          throw "MSVC toolset mismatch: WebKit=$env:WEBKIT_MSVC_VERSION Orion=$env:ORION_MSVC_VERSION"
+        }
+        Write-Host "Both jobs use MSVC $env:ORION_MSVC_VERSION"
+
+    - name: Restore vcpkg downloads including the exact LLVM toolchain
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/downloads
+        key: vcpkg-downloads-${{ runner.os }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-webkit-${{ needs.build-webkit.outputs.webkit-ref }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'ports/**') }}
+        restore-keys: |
+          vcpkg-downloads-${{ runner.os }}-llvm-
+
+    - name: Install and verify the exact LLVM version used by WebKit
+      shell: pwsh
+      run: ./scripts/setup_llvm_clang.ps1
+
+    - name: Fetch the exact WebKit snapshot built by the WebKit job
+      shell: cmd
+      run: call scripts\fetch_webkit_src.py.cmd
+
+    - name: Restore vcpkg ABI binary cache from WebKit job
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: external/vcpkg/binary_cache
+        key: vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-run-${{ github.run_id }}
+        restore-keys: |
+          vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
+
+    - name: Verify all vcpkg packages are available as ABI-matched binaries
+      shell: bash
+      run: |
+        ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock
+
+    - name: Resolve official CEF stable version
+      id: cef-version
+      shell: pwsh
+      run: |
+        $uri = "https://cef-builds.spotifycdn.com/index.json"
+        $index = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          try {
+            $index = Invoke-RestMethod -Uri $uri -TimeoutSec 45
+            break
+          } catch {
+            if ($attempt -eq 3) { throw "Unable to resolve official CEF version after 3 attempts: $($_.Exception.Message)" }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+        }
+        $stableCandidates = @(
+          $index.windows64.versions |
+            Where-Object {
+              $_.channel -eq "stable" -and
+              (@($_.files | Where-Object {
+                $_.type -eq "standard" -and
+                ![string]::IsNullOrWhiteSpace([string]$_.name) -and
+                ![string]::IsNullOrWhiteSpace([string]$_.sha1)
+              }).Count -gt 0)
+            } |
+            ForEach-Object {
+              $numericVersion = ([string]$_.cef_version -split '\+', 2)[0]
+              $parsedVersion = $null
+              if ([version]::TryParse($numericVersion, [ref]$parsedVersion)) {
+                [pscustomobject]@{ Entry = $_; Version = $parsedVersion }
+              }
+            } |
+            Sort-Object Version -Descending
+        )
+        if ($stableCandidates.Count -eq 0) {
+          throw "Spotify CEF index has no valid stable Windows x64 standard distribution."
+        }
+        $stable = $stableCandidates[0].Entry
+        if ([string]::IsNullOrWhiteSpace([string]$stable.cef_version)) {
+          throw "Newest stable CEF entry has no version."
+        }
+        $standard = $stable.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace([string]$standard.name) -or
+            [string]::IsNullOrWhiteSpace([string]$standard.sha1)) {
+          throw "Spotify CEF index has incomplete standard archive metadata."
+        }
+        $version = [string]$stable.cef_version
+        Write-Host "Selected official CEF archive: $($standard.name)"
+        New-Item -ItemType Directory -Force vendor | Out-Null
+        $versionFile = Join-Path $PWD "vendor/CEF_VERSION"
+        [System.IO.File]::WriteAllText($versionFile, "official:$version`n", [System.Text.UTF8Encoding]::new($false))
+        "value=$version" >> $env:GITHUB_OUTPUT
+        Write-Host "Selected official stable Windows x64 CEF version: $version"
+
+    - name: Cache CEF
+      uses: actions/cache@v6.1.0
+      with:
+        path: vendor/cef
+        key: cef-${{ runner.os }}-${{ steps.cef-version.outputs.value }}-${{ hashFiles('cef.py.cmd') }}-msvc-${{ steps.setup.outputs.msvc-version }}
+
+    - name: Provision and verify CEF
+      shell: cmd
+      run: bin\uv.exe run python cef.py.cmd setup
+
+    - name: Configure core module
+      shell: cmd
+      run: call ci\update_core_module.cmd
+
+    - name: Build Orion
+      id: build
+      shell: cmd
+      run: call ci\build_release.cmd
+
+    - name: Verify installed CEF version
+      if: steps.build.outcome == 'success'
+      shell: pwsh
+      env:
+        EXPECTED_CEF_VERSION: ${{ steps.cef-version.outputs.value }}
+      run: |
+        $expected = "official:$env:EXPECTED_CEF_VERSION"
+        $installedFile = "vendor/cef/INSTALLED_CEF_VERSION"
+        if (!(Test-Path $installedFile)) { throw "CEF setup did not write $installedFile" }
+        $actual = (Get-Content $installedFile -Raw).Trim()
+        if ($actual -cne $expected) { throw "CEF version mismatch: expected '$expected', installed '$actual'" }
+        Write-Host "Verified installed CEF version: $actual"
+
+    - name: Record verified engine and toolchain provenance
+      if: success()
+      shell: pwsh
+      run: |
+        $snapshot = Get-Content vendor/webkit-snapshot.json -Raw | ConvertFrom-Json
+        $cef = (Get-Content vendor/cef/INSTALLED_CEF_VERSION -Raw).Trim()
+        $msvc = (Get-Content MSVC_VERSION -Raw).Trim()
+        if ($cef -notmatch '^official:' -or [string]::IsNullOrWhiteSpace($snapshot.commit) -or [string]::IsNullOrWhiteSpace($env:ORION_CLANG_VERSION)) {
+          throw "Build provenance is incomplete: WebKit='$($snapshot.commit)' CEF='$cef'"
+        }
+        $metadata = [ordered]@{
+          product = "Orion Windows x64"
+          webkit = $snapshot
+          cef = $cef
+          msvc_toolset = $msvc
+          llvm_clang = $env:ORION_CLANG_VERSION
+          build_commit = "${{ steps.source.outputs.sha }}"
+          build_run = "${{ github.run_id }}"
+        }
+        $metadata | ConvertTo-Json -Depth 8 | Set-Content vendor/build-metadata.json -Encoding utf8
+        Add-Content $env:GITHUB_STEP_SUMMARY "### Verified build inputs"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- WebKit main: [$($snapshot.commit)](https://github.com/WebKit/WebKit/commit/$($snapshot.commit))"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- WebKit cutoff: $($snapshot.cutoff_beijing)"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- CEF: $cef"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- MSVC: $msvc"
+        Add-Content $env:GITHUB_STEP_SUMMARY "- LLVM/Clang: $env:ORION_CLANG_VERSION"
+
+    - name: Test
+      if: steps.build.outcome == 'success'
+      shell: cmd
+      run: call ci\unittest.cmd
+
+    - name: Test results
+      if: always() && steps.build.outcome == 'success'
+      shell: pwsh
+      run: ./ci/test_results.ps1 >> $env:GITHUB_STEP_SUMMARY
+
+    - name: dotnet format
+      if: steps.build.outcome == 'success'
+      continue-on-error: true
+      run: dotnet format --verify-no-changes --verbosity minimal
+
+    - name: Package portable build
+      if: steps.build.outcome == 'success'
+      shell: cmd
+      run: call publish.bat
+
+    - name: Upload portable ZIP
+      if: success() && steps.build.outcome == 'success'
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-portable
+        path: publish/*.zip
+        if-no-files-found: error
+        compression-level: 0
+
+    - name: Read Orion version
+      if: steps.build.outcome == 'success'
+      id: orion-version
+      shell: pwsh
+      run: |
+        $version = (Get-Content VERSION -Raw).Trim()
+        if ([string]::IsNullOrWhiteSpace($version)) { throw "VERSION is empty" }
+        "value=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Build Windows x64 installer
+      if: steps.build.outcome == 'success'
+      uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+      with:
+        path: scripts/orion-installer.iss
+        options: /O+ /DAppVersion=${{ steps.orion-version.outputs.value }}
+
+    - name: Verify installer executable
+      if: steps.build.outcome == 'success'
+      shell: pwsh
+      run: |
+        $installer = "publish/Orion-Windows-x64-Setup.exe"
+        if (!(Test-Path $installer)) { throw "Installer was not generated: $installer" }
+        if ((Get-Item $installer).Length -lt 1MB) { throw "Installer is unexpectedly small" }
+        Write-Host "Installer verified: $installer ($((Get-Item $installer).Length) bytes)"
+
+    - name: Upload Windows x64 installer
+      if: steps.build.outcome == 'success'
+      uses: actions/upload-artifact@v6
+      with:
+        name: Orion-Windows-x64-installer
+        path: publish/Orion-Windows-x64-Setup.exe
+        if-no-files-found: error
+        compression-level: 0
+    - name: Publish GitHub Release
+      if: success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: orion-windows-${{ github.run_id }}-${{ github.run_attempt }}
+        target_commitish: ${{ steps.source.outputs.sha }}
+        name: Orion Windows x64 ${{ github.run_number }}
+        generate_release_notes: true
+        files: |
+          publish/*.zip
+          publish/Orion-Windows-x64-Setup.exe
+) { throw "Unable to resolve checked-out source commit: '$sha'" }
+        "sha=$sha" >> $env:GITHUB_OUTPUT
+        Write-Host "Building source commit $sha"
     - uses: ./.github/actions/setup
       id: setup
 
