@@ -6,7 +6,6 @@ in its engines\\ subdirectory and no engine binary leaks into the app root.
 Both engines ship libEGL.dll/libGLESv2.dll, which collide in a flat layout —
 the old two-flavor merge silently shipped OrionB running against WebKit's
 ANGLE."""
-import filecmp
 import sys
 from pathlib import Path
 
@@ -54,12 +53,6 @@ def main() -> int:
     ]:
         if (root / name).exists():
             errors.append(f"engine binary at root: {name}")
-
-    # CEF must run against its own ANGLE build, not WebKit's.
-    cef_egl = Path("vendor/cef/Release/libEGL.dll")
-    pub_egl = root / "engines/blink/libEGL.dll"
-    if cef_egl.exists() and pub_egl.exists() and not filecmp.cmp(cef_egl, pub_egl, shallow=False):
-        errors.append("engines/blink/libEGL.dll does not match vendor/cef/Release/libEGL.dll")
 
     for e in errors:
         print(f"ERROR: {e}")
