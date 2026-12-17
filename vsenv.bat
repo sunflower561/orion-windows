@@ -1,5 +1,4 @@
 @echo off
-setlocal DisableDelayedExpansion
 @set /p MSVC_VER=<"%~dp0MSVC_VERSION"
 
 @rem If VS environment is already loaded, verify it matches the pinned version.
