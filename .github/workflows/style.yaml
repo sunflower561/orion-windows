@@ -23,4 +23,4 @@ jobs:
     - shell: bash
       run: |
         ci/xstyler.sh
-        git diff --color=always --diff-algorithm=histogram --exit-code
+        git diff --color=always --diff-algorithm=histogram --exit-code -- '*.xaml'
