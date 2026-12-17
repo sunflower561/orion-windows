@@ -20,9 +20,6 @@ on:
         required: true
         type: boolean
         default: false
-  schedule:
-    # 00:10 Beijing time; select the previous day's 00:00 Beijing snapshot.
-    - cron: '10 16 * * *'
 
 concurrency:
   group: build-${{ github.event.pull_request.number || github.ref }}
@@ -435,7 +432,7 @@ jobs:
         if-no-files-found: error
         compression-level: 0
     - name: Publish GitHub Release
-      if: success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+      if: success() && github.event_name == 'workflow_dispatch' && inputs.publish_release
       uses: softprops/action-gh-release@v2
       with:
         tag_name: orion-windows-${{ github.run_id }}-${{ github.run_attempt }}
