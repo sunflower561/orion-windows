@@ -3,18 +3,14 @@ name: build
 
 on:
   push:
-    branches-ignore:
-      - main
   pull_request:
-    branches-ignore:
-      - main
   workflow_dispatch:
     inputs:
       ref:
         description: "Source branch, tag, or commit SHA to build"
         required: true
         type: string
-        default: "work/installer-staging"
+        default: "main"
       publish_release:
         description: "Publish a GitHub Release with the ZIP and installer"
         required: true
@@ -46,19 +42,9 @@ jobs:
 
     steps:
     - run: git config --global core.autocrlf false
-    - name: Reject main as a build source
-      if: github.event_name == 'workflow_dispatch'
-      shell: pwsh
-      env:
-        SELECTED_REF: ${{ inputs.ref }}
-      run: |
-        if ($env:SELECTED_REF -match '^(refs/heads/)?main$') {
-          throw "Building main is disabled. Select work/installer-staging or another non-main ref."
-        }
-
     - uses: actions/checkout@v6
       with:
-        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || (github.event_name == 'schedule' && 'work/installer-staging') || github.sha }}
+        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
     - uses: ./.github/actions/setup
       id: setup
 
@@ -199,19 +185,9 @@ jobs:
 
     steps:
     - run: git config --global core.autocrlf false
-    - name: Reject main as a build source
-      if: github.event_name == 'workflow_dispatch'
-      shell: pwsh
-      env:
-        SELECTED_REF: ${{ inputs.ref }}
-      run: |
-        if ($env:SELECTED_REF -match '^(refs/heads/)?main$') {
-          throw "Building main is disabled. Select work/installer-staging or another non-main ref."
-        }
-
     - uses: actions/checkout@v6
       with:
-        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || (github.event_name == 'schedule' && 'work/installer-staging') || github.sha }}
+        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
     - uses: ./.github/actions/setup
       id: setup
 
