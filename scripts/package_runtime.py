@@ -87,6 +87,12 @@ def main():
  try: metadata=json.loads(metadata_file.read_text(encoding="utf-8-sig"))
  except (OSError,json.JSONDecodeError) as exc:
   print(f"ERROR: invalid BUILD-METADATA.json: {exc}"); return 1
+ required_metadata=("build_commit","build_run","webkit","cef","msvc_toolset","llvm_clang")
+ missing_metadata=[key for key in required_metadata if not metadata.get(key)]
+ if missing_metadata:
+  print("ERROR: incomplete BUILD-METADATA.json: "+", ".join(missing_metadata)); return 1
+ if not isinstance(metadata.get("webkit"),dict) or not metadata["webkit"].get("commit"):
+  print("ERROR: BUILD-METADATA.json has no verified WebKit commit"); return 1
  files=[]
  for path in sorted(p for p in root.rglob("*") if p.is_file()):
   rel=path.relative_to(root).as_posix(); machine=None
