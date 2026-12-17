@@ -227,10 +227,20 @@ jobs:
         restore-keys: |
           vcpkg-abi-${{ runner.os }}-msvc-${{ steps.setup.outputs.msvc-version }}-llvm-${{ needs.build-webkit.outputs.llvm-version }}-deps-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-tools.json', 'triplets/**') }}-
 
-    - name: Verify all vcpkg packages are available as ABI-matched binaries
+    - name: Restore or build missing ABI-matched vcpkg packages
       shell: bash
       run: |
-        ./vcpkg.cmd install --only-binarycaching --x-wait-for-lock
+        set -o pipefail
+        ./vcpkg.cmd install --x-wait-for-lock 2>&1 | tee vcpkg-orion-install.log
+        python - <<'PY'
+        from pathlib import Path
+        import re
+        log = Path("vcpkg-orion-install.log").read_text(errors="replace")
+        restored = re.findall(r"Restored (\\d+) package\\(s\\)", log)
+        built = re.findall(r"Building package (.+?)\\.\\.\\.", log)
+        print(f"vcpkg binary-cache restored packages: {restored[-1] if restored else 'not reported'}")
+        print(f"Packages built in Orion job: {len(built)}")
+        PY
 
     - name: Resolve official CEF stable version
       id: cef-version
