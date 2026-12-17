@@ -226,6 +226,7 @@ def _official_version_for_channel(channel: str) -> str | None:
     requested = "stable" if channel in ("latest", "stable") else channel
     data = fetch_cef_index()
     versions = data.get(CEF_PLATFORM, {}).get("versions", [])
+    candidates = []
     for item in versions:
         if item.get("channel") != requested:
             continue
@@ -236,9 +237,17 @@ def _official_version_for_channel(channel: str) -> str | None:
             None,
         )
         version = item.get("cef_version")
-        if standard and version:
-            return version
-    return None
+        if not standard or not version:
+            continue
+        numeric_version = str(version).split("+", 1)[0]
+        if not re.fullmatch(r"\d+(?:\.\d+){1,3}", numeric_version):
+            continue
+        version_key = tuple(int(part) for part in numeric_version.split("."))
+        candidates.append((version_key, str(version)))
+
+    # Do not rely on the CDN index's array order: explicitly choose the
+    # numerically newest usable build for the requested channel.
+    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
 
 
 def cmd_switch_official(arg: str | None):
