@@ -31,7 +31,7 @@ def pe_machine(path):
   if f.read(2)!=b"MZ": return None
   f.seek(0x3c); off=struct.unpack("<I",f.read(4))[0]
   f.seek(off)
-  if f.read(4)!=b"PE\\0\\0": raise ValueError("invalid PE signature")
+  if f.read(4)!=b"PE\0\0": raise ValueError("invalid PE signature")
   machine, sections, _, _, _, optional_size, _=struct.unpack("<HHIIIHH",f.read(20))
   optional=f.read(optional_size)
   magic=struct.unpack_from("<H",optional,0)[0]
