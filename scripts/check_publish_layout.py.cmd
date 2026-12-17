@@ -3,9 +3,8 @@
 @echo off & cd %~dp0.. & bin\\uv.exe run python "%~dpf0" %* & exit /b ::'''
 """Verifies the published one-exe layout: each engine's payload is complete
 in its engines\\ subdirectory and no engine binary leaks into the app root.
-Both engines ship libEGL.dll/libGLESv2.dll, which collide in a flat layout —
-the old two-flavor merge silently shipped OrionB running against WebKit's
-ANGLE."""
+WebKit's ANGLE runtime stays in engines\\webkit. Current CEF stable releases
+may omit libEGL.dll/libGLESv2.dll because Chromium links ANGLE statically."""
 import sys
 from pathlib import Path
 
