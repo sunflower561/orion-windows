@@ -186,6 +186,7 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "release")
         "${REL_BUILD_DIR}/bin/WebKitWebProcess.exe"
         "${REL_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
         "${REL_BUILD_DIR}/bin/WebKitGPUProcess.exe"
+        "${REL_BUILD_DIR}/bin/MiniBrowserInjectedBundle.dll"
         "${REL_BUILD_DIR}/lib/WebKit2.lib"
         "${REL_BUILD_DIR}/lib/JavaScriptCore.lib"
     )
@@ -210,6 +211,7 @@ if(NOT DEFINED VCPKG_BUILD_TYPE OR VCPKG_BUILD_TYPE STREQUAL "debug")
         "${DBG_BUILD_DIR}/bin/WebKitWebProcess.exe"
         "${DBG_BUILD_DIR}/bin/WebKitNetworkProcess.exe"
         "${DBG_BUILD_DIR}/bin/WebKitGPUProcess.exe"
+        "${DBG_BUILD_DIR}/bin/MiniBrowserInjectedBundle.dll"
         "${DBG_BUILD_DIR}/lib/WebKit2.lib"
         "${DBG_BUILD_DIR}/lib/JavaScriptCore.lib"
     )
