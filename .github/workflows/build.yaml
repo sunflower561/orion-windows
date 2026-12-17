@@ -246,7 +246,7 @@ jobs:
               }).Count -gt 0)
             } |
             ForEach-Object {
-              $numericVersion = ([string]$_.cef_version -split '\\+', 2)[0]
+              $numericVersion = ([string]$_.cef_version -split '\+', 2)[0]
               $parsedVersion = $null
               if ([version]::TryParse($numericVersion, [ref]$parsedVersion)) {
                 [pscustomobject]@{ Entry = $_; Version = $parsedVersion }
