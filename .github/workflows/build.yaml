@@ -5,6 +5,17 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Source branch, tag, or commit SHA to build"
+        required: true
+        type: string
+        default: "main"
+      publish_release:
+        description: "Publish a GitHub Release with the ZIP and installer"
+        required: true
+        type: boolean
+        default: false
   schedule:
     # 00:10 Beijing time; select the previous day's 00:00 Beijing snapshot.
     - cron: '10 16 * * *'
@@ -14,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   # WebKit has its own build job. It resolves and SHA-256 verifies the latest
@@ -35,6 +46,8 @@ jobs:
     steps:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
     - uses: ./.github/actions/setup
       id: setup
 
@@ -176,6 +189,8 @@ jobs:
     steps:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
     - uses: ./.github/actions/setup
       id: setup
 
@@ -395,3 +410,13 @@ jobs:
         path: publish/Orion-Windows-x64-Setup.exe
         if-no-files-found: error
         compression-level: 0
+    - name: Publish GitHub Release
+      if: success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: orion-windows-${{ github.run_id }}-${{ github.run_attempt }}
+        name: Orion Windows x64 ${{ github.run_number }}
+        generate_release_notes: true
+        files: |
+          publish/*.zip
+          publish/Orion-Windows-x64-Setup.exe
