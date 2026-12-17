@@ -1,3 +1,5 @@
+@echo off
+setlocal DisableDelayedExpansion
 @set /p MSVC_VER=<"%~dp0MSVC_VERSION"
 
 @rem If VS environment is already loaded, verify it matches the pinned version.
@@ -11,10 +13,20 @@
     exit /b 1
 )
 
-path %ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%path%
-for /F "usebackq delims=" %%I in (`vswhere.exe -version 18.0 -property installationPath`) do set VSPATH=%%I
+@rem Quote PATH assignments: PATH entries can contain spaces and cmd metacharacters.
+@set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
+@set "VSPATH="
+@for /F "usebackq delims=" %%I in (`vswhere.exe -version 18.0 -property installationPath`) do @set "VSPATH=%%I"
+@if not defined VSPATH (
+    echo ERROR: Visual Studio 18 installation was not found by vswhere.exe 1>&2
+    exit /b 1
+)
 
-call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=%MSVC_VER%
+@call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=%MSVC_VER%
+@if errorlevel 1 (
+    echo ERROR: vcvars64.bat failed to initialize MSVC %MSVC_VER% 1>&2
+    exit /b 1
+)
 
 @rem Verify vcvars actually loaded the requested version (it silently falls back).
 @if "%VCToolsVersion%" neq "%MSVC_VER%" (
@@ -27,12 +39,13 @@ call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=%MSVC_VER%
 @rem calls (vcpkg.cmd from OrionCoreGen inside an IDE build, ...) would
 @rem otherwise keep growing PATH.
 @if defined ORION_VSENV_PATH exit /b 0
-@set ORION_VSENV_PATH=1
+@set "ORION_VSENV_PATH=1"
 
-rem vcvars64 *appends* VS-bundled LLVM, CMake, and Ninja to PATH; we *prepend*
-rem instead so that we build reproducibly even if stand-alone tools are installed.
-rem MSVC (cl.exe) must come before LLVM because CMake's Ninja generator uses
-rem NAMES_PER_DIR (CMakeDetermineCompiler.cmake:65): it tries all candidate
-rem compiler names per directory before moving to the next, so clang.exe in the
-rem LLVM dir would be found before cl.exe if LLVM were first.
-path %VCToolsInstallDir%bin\Hostx64\x64;%VSINSTALLDIR%VC\Tools\Llvm\x64\bin;%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%~dp0scripts;%path%
+@rem vcvars64 *appends* VS-bundled LLVM, CMake, and Ninja to PATH; prepend
+@rem them with a quoted assignment so spaces and metacharacters stay literal.
+@rem MSVC (cl.exe) must come before LLVM because CMake's Ninja generator uses
+@rem NAMES_PER_DIR (CMakeDetermineCompiler.cmake:65): it tries all candidate
+@rem compiler names per directory before moving to the next, so clang.exe in the
+@rem LLVM dir would be found before cl.exe if LLVM were first.
+@set "PATH=%VCToolsInstallDir%bin\Hostx64\x64;%VSINSTALLDIR%VC\Tools\Llvm\x64\bin;%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%~dp0scripts;%PATH%"
+exit /b 0
