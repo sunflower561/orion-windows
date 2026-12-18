@@ -167,7 +167,7 @@
       <Link>%(Filename)%(Extension)</Link>
       <Visible>false</Visible>
     </None>
-    <None Include="$(VcpkgBinDir)\uv.dll;$(VcpkgBinDir)\sqlite3.dll;$(VcpkgBinDir)\zip.dll;$(VcpkgBinDir)\$(ZlibDllName);$(VcpkgBinDir)\$(Bz2DllName);$(VcpkgBinDir)\yyjson.dll;$(VcpkgBinDir)\pugixml.dll;$(VcpkgBinDir)\libcurl.dll;$(VcpkgBinDir)\ssl-60.dll;$(VcpkgBinDir)\crypto-57.dll;$(VcpkgBinDir)\brotlicommon.dll;$(VcpkgBinDir)\brotlidec.dll;$(VcpkgBinDir)\nghttp2.dll;$(VcpkgBinDir)\nghttp3.dll;$(VcpkgBinDir)\ngtcp2.dll;$(VcpkgBinDir)\ngtcp2_crypto_quictls.dll">
+    <None Include="$(VcpkgBinDir)\uv.dll;$(VcpkgBinDir)\sqlite3.dll;$(VcpkgBinDir)\zip.dll;$(VcpkgBinDir)\$(ZlibDllName);$(VcpkgBinDir)\$(Bz2DllName);$(VcpkgBinDir)\yyjson.dll;$(VcpkgBinDir)\pugixml.dll;$(VcpkgBinDir)\libcurl.dll;$(VcpkgBinDir)\ssl-60.dll;$(VcpkgBinDir)\crypto-57.dll;$(VcpkgBinDir)\brotlicommon.dll;$(VcpkgBinDir)\brotlidec.dll;$(VcpkgBinDir)\nghttp2.dll;$(VcpkgBinDir)\nghttp3.dll;$(VcpkgBinDir)\sfparse.dll;$(VcpkgBinDir)\ngtcp2.dll;$(VcpkgBinDir)\ngtcp2_crypto_quictls.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>%(Filename)%(Extension)</Link>
