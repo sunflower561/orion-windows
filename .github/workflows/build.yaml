@@ -267,6 +267,22 @@ jobs:
       shell: cmd
       run: call vcpkg.cmd install --x-wait-for-lock
 
+    - name: Verify libcurl native runtime dependency closure
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $bin = Join-Path $env:GITHUB_WORKSPACE "vcpkg_installed/x64-windows/bin"
+        $required = @("libcurl.dll", "nghttp3.dll", "sfparse.dll")
+        foreach ($name in $required) {
+          $path = Join-Path $bin $name
+          if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Missing vcpkg runtime dependency: $path"
+          }
+          $item = Get-Item -LiteralPath $path
+          Write-Host ("Verified {0} ({1} bytes)" -f $item.Name, $item.Length)
+        }
+        Write-Host "Verified sfparse.dll dependency required by nghttp3.dll."
+
     - name: Resolve official CEF stable version
       id: cef-version
       shell: pwsh
