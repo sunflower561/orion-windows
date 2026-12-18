@@ -296,8 +296,13 @@
 
     <!-- Optional ANGLE runtime DLLs: keep CEF's copies isolated from WebKit's
          copies by placing them in engines\\blink\\. Copy whenever supplied. -->
-    <None Include="$(CefSourceDir)libEGL.dll;$(CefSourceDir)libGLESv2.dll"
-          Condition="Exists('$(CefSourceDir)libEGL.dll') and Exists('$(CefSourceDir)libGLESv2.dll')">
+    <None Include="$(CefSourceDir)libEGL.dll" Condition="Exists('$(CefSourceDir)libEGL.dll')">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\\blink\\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <None Include="$(CefSourceDir)libGLESv2.dll" Condition="Exists('$(CefSourceDir)libGLESv2.dll')">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\\blink\\%(Filename)%(Extension)</Link>
