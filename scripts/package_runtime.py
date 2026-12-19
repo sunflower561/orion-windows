@@ -7,7 +7,11 @@ from pathlib import Path
 REQUIRED = (
  # Stable application and engine entry points declared by Orion's project files.
  "Orion.exe", "OrionBackend.dll", "orion_net.dll",
- "sfparse.dll",  # Required by nghttp3.dll, which is imported by libcurl.dll.
+ # Native DLLs loaded from the application root by OrionBackend/orion_net.
+ "uv.dll", "sqlite3.dll", "zip.dll", "zlib1.dll", "bz2.dll",
+ "yyjson.dll", "pugixml.dll", "libcurl.dll", "ssl-60.dll", "crypto-57.dll",
+ "brotlicommon.dll", "brotlidec.dll", "nghttp2.dll", "nghttp3.dll",
+ "sfparse.dll", "ngtcp2.dll", "ngtcp2_crypto_quictls.dll",
  "engines/webkit/OrionEngineWK.dll", "engines/webkit/JavaScriptCore.dll",
  "engines/webkit/WebKit2.dll", "engines/webkit/WebKitWebProcess.exe",
  "engines/webkit/WebKitNetworkProcess.exe", "engines/webkit/WebKitGPUProcess.exe",
